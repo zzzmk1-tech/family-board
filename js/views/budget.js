@@ -572,7 +572,7 @@ export default {
             <div class="list">${groups[k].map((c) => `<div class="item"><span class="grow">${esc(c.name)}</span>
               <button class="small" data-cat-mv="${esc(c.name)}">옮기기</button><button class="small" data-cat-ren="${esc(c.name)}">이름 변경</button><button class="small ghost" data-cat-del="${esc(c.name)}">삭제</button></div>`).join('')}</div>`; }).join('')}
           <button class="add-btn" id="catAdd">+ 카테고리 추가</button></section>
-        <section class="panel"><h2>고정비</h2><p class="sub">결제일이 되면 매달 자동으로 기록돼요. 다른 가족의 개인 고정비는 보이지 않아요.</p>
+        <section class="panel"><h2>고정비</h2><p class="sub">고정비는 대부분 하나은행 출금 알림으로 실제 금액이 들어와서, 자동 기록은 꺼 두었어요('사용 안 함'). 알림이 오지 않는 항목만 [수정]에서 '매달 자동으로 기록하기'를 켜 주세요. 다른 가족의 개인 고정비는 보이지 않아요.</p>
           <div class="list">${set.fixed.length ? set.fixed.map((f, i) => `<div class="item${f.on ? '' : ' off'}"><div class="grow"><b>${esc(f.name)}</b> <span class="btag">${esc(f.owner === '공통' ? '공통' : who(f.owner))}</span>
             <br><span class="sub">${esc(f.category)} · 매달 ${f.day}일${f.owner === '공통' ? ` · ${f.payer ? esc(who(f.payer)) + ' 통장' : '내는 사람 안 정함'}` : f.personal ? ' · 개인' : ''}${f.on ? '' : ' · 사용 안 함'}</span></div><b class="num">${won(f.amount)}</b>
             <button class="small" data-fix-edit="${i}">수정</button></div>`).join('') : '<div class="empty">등록된 고정비가 없어요</div>'}</div>
