@@ -79,7 +79,7 @@ export default {
       const d = data;
       const done = d.coreDone + d.corePending; // 체크한 것까지 진행으로 보여줘요 (예전 앱과 같아요)
       const pct = d.coreTotal ? Math.round((done / d.coreTotal) * 100) : 100;
-      const label = !d.coreTotal ? '오늘은 쉬는 날' : done === d.coreTotal ? '기본 미션 끝! 최고야 🎉' : `기본 미션 ${done} / ${d.coreTotal}`;
+      const label = !d.coreTotal ? (d.items.length ? '오늘은 보너스 미션만! 하고 싶은 만큼 해요' : '오늘은 쉬는 날') : done === d.coreTotal ? '기본 미션 끝! 최고야 🎉' : `기본 미션 ${done} / ${d.coreTotal}`;
       top.innerHTML = `<div class="view-body">${heroHtml({ person: state.me, hello: `안녕, ${d.name}!`, title: `${d.name}의 오늘 미션`, progress: { label, pct } })}
         <div class="stats"><div class="stat"><b class="num">${d.todayPoints.toLocaleString()}</b><span class="sub">오늘 받은 포인트</span>
             ${partsText(d.todayParts) ? `<span class="sub" style="font-size:12px;line-height:1.4">${esc(partsText(d.todayParts))}</span>` : ''}</div>
