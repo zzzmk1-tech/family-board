@@ -4,7 +4,7 @@
 //
 // 화면 파일을 고치면 아래 VERSION 숫자를 올려 주세요. 그래야 새 파일로 바뀌어요.
 // (깃허브 페이지 배포가 실패하면 파일을 한 번 더 올리면 다시 배포돼요)
-const VERSION = 'fb-1.2.9';
+const VERSION = 'fb-1.3.0';
 const FILES = [
   './', 'index.html', 'manifest.json', 'css/app.css', 'icons/icon.svg', 'icons/icon-192.png', 'icons/badge-96.png',
   'js/api.js', 'js/app.js', 'js/config.js', 'js/events.js', 'js/icons.js', 'js/import.js', 'js/menu.js', 'js/photo.js', 'js/push.js',
@@ -14,7 +14,9 @@ const FILES = [
 ];
 
 self.addEventListener('install', (e) => {
-  e.waitUntil(caches.open(VERSION).then((c) => c.addAll(FILES)).then(() => self.skipWaiting()));
+  // cache: 'reload' = 브라우저가 잠깐 기억해 둔 예전 파일 말고 깃허브에서 새로 받아요
+  e.waitUntil(caches.open(VERSION).then((c) => c.addAll(FILES.map((f) => new Request(f, { cache: 'reload' }))))
+    .then(() => self.skipWaiting()));
 });
 
 self.addEventListener('activate', (e) => {
@@ -22,14 +24,19 @@ self.addEventListener('activate', (e) => {
     .then(() => self.clients.claim()));
 });
 
-// 같은 주소의 화면 파일만: 먼저 인터넷에서 받고, 안 되면 기억해 둔 파일
+// 같은 주소의 화면 파일만: 기억해 둔 파일로 바로 열고, 뒤에서 인터넷으로 새 파일을 받아 바꿔 둬요 (다음에 열 때 쓰여요)
+// 기억해 둔 게 없으면 인터넷에서 받고, 그것도 안 되면 첫 화면
 self.addEventListener('fetch', (e) => {
   const url = new URL(e.request.url);
   if (e.request.method !== 'GET' || url.origin !== location.origin) return;
-  e.respondWith(fetch(e.request).then((res) => {
-    if (res.ok) { const copy = res.clone(); caches.open(VERSION).then((c) => c.put(e.request, copy)); }
+  let saved = Promise.resolve();
+  const net = fetch(e.request).then((res) => {
+    if (res.ok) { const copy = res.clone(); saved = caches.open(VERSION).then((c) => c.put(e.request, copy)); }
     return res;
-  }).catch(() => caches.match(e.request, { ignoreSearch: true }).then((r) => r || caches.match('index.html'))));
+  });
+  e.waitUntil(net.then(() => saved, () => {}).catch(() => {}));
+  e.respondWith(caches.match(e.request, { ignoreSearch: true, cacheName: VERSION })
+    .then((hit) => hit || net.catch(() => caches.match('index.html', { cacheName: VERSION }))));
 });
 
 /* ---------- 알림 ---------- */
