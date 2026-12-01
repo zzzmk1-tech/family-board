@@ -1,6 +1,6 @@
 // 미션 확인 (엄마·아빠 화면): 오늘 확인, 이번 주, 칭찬모아 지급, 미션 설정
 // (도장판은 별도 메뉴예요: views/stamps.js)
-import { call, peek } from '../api.js';
+import { call, peek, remember } from '../api.js';
 import { state, emit, personById } from '../state.js';
 import { esc, avatar, modal, armed, toast, fail, dayKey, addDays, koDate } from '../ui.js';
 import { icon } from '../icons.js';
@@ -52,7 +52,16 @@ export default {
     const load = () => {
       const c = peek('missions.parent');
       if (c && !parent) { setParent(c); drawCheck(); } else loading();
-      return call('missions.parent').then((p) => { if (saving) return; setParent(p); if (tab === 'check') drawCheck(); }).catch(fail);
+      const g = gen;
+      return call('missions.parent').then((p) => { if (stale(g)) return; setParent(p); if (tab === 'check') drawCheck(); }).catch(fail);
+    };
+    // 받는 사이에 확인을 눌렀으면(gen이 바뀜) 그 답은 확인 전 내용이라 버려요.
+    // 버린 답이 '지난 화면'으로 기억되지 않게 지금 보이는 내용으로 다시 기억해 둬요
+    let gen = 0;
+    const stale = (g) => {
+      if (!saving && g === gen) return false;
+      if (!saving && parent) remember('missions.parent', [], parent);
+      return true;
     };
     const loadWeek = () => { loading(); return call('missions.week', weekOffset).then((w) => { week = w; if (tab === 'week') drawWeek(); }).catch(fail); };
     const loadDefs = () => { loading(); return call('missions.defs').then((d) => { defs = d; if (tab === 'defs') drawDefs(); }).catch(fail); };
@@ -124,13 +133,14 @@ export default {
       const prev = JSON.parse(JSON.stringify(parent));
       applyLocal(list);
       saving++;
+      gen++;
       drawCheck();
       if (msg) toast(msg);
       try {
         const p = list.length === 1 ? await call('missions.act', ...list[0]) : await call('missions.actMany', list);
         saving--;
         week = null;
-        if (!saving) { setParent(p); if (tab === 'check') drawCheck(); }
+        if (!saving) { setParent(p); remember('missions.parent', [], p); if (tab === 'check') drawCheck(); }
       } catch (err) {
         saving--;
         if (!saving) { setParent(prev); if (tab === 'check') drawCheck(); }
@@ -365,6 +375,7 @@ export default {
     draw();
     return { onSync: () => {
       if (!state.me || state.me.role !== '부모') return;   // 공용 기기에서 아이로 바뀌는 중
-      if (tab === 'check' && !saving) call('missions.parent').then((p) => { if (saving) return; setParent(p); if (tab === 'check' && !root.querySelector('[data-armed="1"]')) drawCheck(); }).catch(() => {}); } };
+      const g = gen;
+      if (tab === 'check' && !saving) call('missions.parent').then((p) => { if (stale(g)) return; setParent(p); if (tab === 'check' && !root.querySelector('[data-armed="1"]')) drawCheck(); }).catch(() => {}); } };
   },
 };

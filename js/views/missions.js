@@ -1,8 +1,8 @@
 // 미션 (아이 화면) - '오늘의 미션' 앱과 같은 모양
 // 인사 카드(마스코트·진행 막대) → 포인트 카드 → 탭(오늘 / 이번 달 / 요일별) → 미션 카드
-import { call, peek } from '../api.js';
+import { call, peek, remember } from '../api.js';
 import { state } from '../state.js';
-import { esc, toast, fail, DOW, parseDay } from '../ui.js';
+import { esc, toast, fail, DOW, parseDay, dayKey } from '../ui.js';
 import { icon } from '../icons.js';
 import { missionIcon } from '../theme.js';
 
@@ -68,6 +68,7 @@ export default {
     if (state.me.role !== '아이') { root.innerHTML = '<div class="empty big">미션은 아이 화면이에요. 엄마·아빠는 "미션 확인"을 써 주세요.</div>'; return null; }
     let data = null, tab = 'today', month = null, ym = null, busy = false, cheer = [];
     const pendingIds = new Set();   // 저장 중인 미션 체크
+    let gen = 0;                    // 체크할 때마다 1씩: 체크 전에 보낸 '새로 받기' 답이 늦게 와도 체크를 덮어쓰지 않게
 
     root.innerHTML = `<div id="top"></div>
       <div class="seg" role="tablist" id="tabs">
@@ -170,13 +171,17 @@ export default {
         item.checkedAt = wasPending ? '' : new Date().toTimeString().slice(0, 5);
         if (item.kind === '기본') data.corePending += wasPending ? -1 : 1;
         pendingIds.add(id);
+        gen++;
         busy = true;
         draw();
         toast(wasPending ? '체크를 취소했어요' : '잘했어요! 엄마가 확인하면 포인트와 도장이 들어가요');
         try {
           const fresh = await call('missions.toggle', id);
           pendingIds.delete(id);
-          if (!pendingIds.size) { data = fresh; draw(); }   // 여러 개를 빨리 눌렀으면 마지막 답으로 맞춰요
+          if (!pendingIds.size) {   // 여러 개를 빨리 눌렀으면 마지막 답으로 맞춰요
+            data = fresh; draw();
+            remember('missions.today', [], fresh);   // 다음에 미션 화면을 열 때도 체크한 모습으로
+          }
         } catch (err) {
           pendingIds.delete(id);
           if (!pendingIds.size) { data = prev; draw(); }
@@ -195,10 +200,12 @@ export default {
     });
 
     // 확인 소식(cheer)은 화면을 연 동안 계속 보여줘요
-    const load = () => call('missions.today').then((d) => { if (busy) return; data = d; if (d.celebrate.length) cheer = cheer.concat(d.celebrate); draw(); });
-    // 지난번에 본 화면이 있으면 먼저 보여주고, 새 내용을 받아 바꿔요
+    // 받는 사이에 체크했으면(gen이 바뀜) 그 답은 버려요 (체크 전 내용이라서)
+    // (버린 답이 '지난 화면'으로 기억되지 않게, 지금 보이는 내용으로 다시 기억해 둬요)
+    const load = () => { const g = gen; return call('missions.today').then((d) => { if (busy || g !== gen) { if (!busy && data) remember('missions.today', [], data); return; } data = d; if (d.celebrate.length) cheer = cheer.concat(d.celebrate); draw(); }); };
+    // 지난번에 본 오늘 화면이 있으면 먼저 보여주고, 새 내용을 받아 바꿔요 (어제 것이면 안 보여줘요)
     const last = peek('missions.today');
-    if (last) { data = { ...last, celebrate: [] }; draw(); }
+    if (last && last.date === dayKey()) { data = { ...last, celebrate: [] }; draw(); }
     load().catch(fail);
     const kidId = state.me.id;
     return { onSync: () => { if (!busy && state.me && state.me.id === kidId) { month = null; load().catch(() => {}); } } };
