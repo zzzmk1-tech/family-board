@@ -3,7 +3,7 @@
 // 메뉴를 추가하려면: views 폴더에 화면 파일을 만들고 아래 VIEWS 목록에 넣으면 돼요.
 // 화면 파일은 { id, label, icon, needsPerson, mount(root) } 모양이에요.
 //   mount는 화면을 그리고, { destroy(), onSync() }를 돌려줄 수 있어요.
-import { call, session, setToken, setAs, ApiError } from './api.js';
+import { call, peek, remember, session, setToken, setAs, ApiError } from './api.js';
 import { IS_DEMO, SYNC_MS } from './config.js';
 import { state, emit, on, personById, unreadTotal } from './state.js';
 import { esc, $, avatar, toast, fail, modal, koDate, dayKey } from './ui.js';
@@ -36,24 +36,54 @@ async function start() {
     if (IS_DEMO) setToken('demo');
     else return showLink();
   }
+  // 지난번에 받은 시작 정보가 기기에 있으면 서버를 기다리지 않고 바로 화면을 그려요 (새 정보는 뒤에서 받아 바꿔요)
+  const cached = peek('boot');
+  if (cached) {
+    applyBoot(cached);
+    renderShell();
+    go(location.hash.slice(1) || 'home');
+  }
   let boot;
   try {
     boot = await call('boot');
   } catch (e) {
     if (e.code === 'unlinked') { setToken(null); return showLink(e.message); }
     if (/^pin/.test(e.code) || e.code === 'no_person') { setAs(null); return start(); }
+    if (cached) { startSync(); return; }   // 인터넷이 잠깐 안 돼도 지난 화면은 그대로 보여요
     return showError(e);
   }
+  if (!cached) {
+    applyBoot(boot);
+    renderShell();
+    go(location.hash.slice(1) || 'home');
+  } else if (JSON.stringify({ ...cached, v: 0 }) !== JSON.stringify({ ...boot, v: 0 })) {
+    // 그사이 바뀐 게 있으면 위쪽·메뉴·지금 화면을 새 정보로
+    applyBoot(boot);
+    renderTop();
+    renderNav();
+    emit('sync');
+    if (current && current.handle && current.handle.onSync) current.handle.onSync();
+  } else {
+    state.v = boot.v;
+  }
+  startSync();
+  // 알림 주소가 바뀌었으면(앱으로 설치 등) 조용히 새 주소로 등록해요
+  setTimeout(() => { refreshPush().catch(() => {}); }, 3000);
+}
+
+/** 지금 상태를 '시작 정보'로 기억해요 (공용 기기에서 사람을 바꾼 뒤에도 다음에 바로 열리게) */
+function keepBoot() {
+  if (!state.device) return;
+  const { device, me, people, rooms, settings, statuses, wikiCategories, v, missionPending, wishPending } = state;
+  remember('boot', [], { device, me, people, rooms, settings, statuses, wikiCategories, v, missionPending, wishPending });
+}
+
+function applyBoot(boot) {
   Object.assign(state, {
     device: boot.device, me: boot.me, people: boot.people, rooms: boot.rooms || [],
     settings: boot.settings, statuses: boot.statuses, wikiCategories: boot.wikiCategories, v: boot.v,
     missionPending: boot.missionPending || 0, wishPending: boot.wishPending || 0,
   });
-  renderShell();
-  go(location.hash.slice(1) || 'home');
-  startSync();
-  // 알림 주소가 바뀌었으면(앱으로 설치 등) 조용히 새 주소로 등록해요
-  setTimeout(() => { refreshPush().catch(() => {}); }, 3000);
 }
 
 /* ---------- 새 기기 연결 화면 ---------- */
@@ -185,6 +215,7 @@ async function becomePerson(id, pin) {
     // 공용 기기(태블릿 등)는 지금 고른 사람의 알림을 받아요
     call('push.device', [r.me.id]).catch(() => {});
     await syncNow();
+    keepBoot();
     renderTop();
     remount();
     toast(`${r.me.name} 차례예요`);
@@ -229,6 +260,7 @@ async function syncNow() {
       if (r.missionPending !== undefined) state.missionPending = r.missionPending;
       if (r.wishPending !== undefined) state.wishPending = r.wishPending;
       if (state.me) state.me = personById(state.me.id) || state.me;
+      keepBoot();
       renderTop();
       renderNav();
       emit('sync');
@@ -257,6 +289,15 @@ listenPush({
 /* ---------- 앱으로 설치 (홈 화면 아이콘) ---------- */
 if ('serviceWorker' in navigator && !IS_DEMO && location.protocol === 'https:') {
   navigator.serviceWorker.register('sw.js').catch(() => {});
+  // 화면 파일은 기기에 기억해 둔 것으로 바로 열고 새 버전은 뒤에서 받아요.
+  // 새 버전이 준비되면: 연 지 얼마 안 됐으면 바로 새로 열고, 쓰는 중이면 알려만 줘요
+  const hadWorker = !!navigator.serviceWorker.controller, openedAt = Date.now();
+  navigator.serviceWorker.addEventListener('controllerchange', () => {
+    if (!hadWorker) return;   // 처음 설치할 때는 그대로
+    const typing = document.activeElement && /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement.tagName);
+    if (Date.now() - openedAt < 20000 && !document.querySelector('.modal-bg') && !typing) location.reload();
+    else toast('새 버전이 준비됐어요. 앱을 다시 열면 바뀌어요');
+  });
 }
 
 start();

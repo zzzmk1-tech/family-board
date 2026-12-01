@@ -15,7 +15,7 @@ export const session = {
   as: store.get('fb.as'),
   pin: null,
 };
-export function setToken(t) { session.token = t; store.set('fb.token', t); }
+export function setToken(t) { if (!t) forgetAll(); session.token = t; store.set('fb.token', t); }
 export function setAs(id, pin) { session.as = id || null; session.pin = pin || null; store.set('fb.as', id || null); }
 export { store };
 
@@ -46,7 +46,40 @@ const memoKey = (fn, args) => `${session.token}|${session.as || ''}|${fn}|${JSON
 /** 같은 요청의 지난 답 (없으면 null). 화면을 먼저 그릴 때 써요 */
 export function peek(fn, ...args) { return memo.get(memoKey(fn, args)) ?? null; }
 // 읽기만 하는 요청은 답을 기억해 둬요
-const REMEMBER = /^(missions\.(today|parent|week|defs|payouts)|stamps\.(view|parent)|budget\.(init|list|summary|settings)|events\.list|wiki\.list|chat\.rooms|devices\.list|push\.state)$/;
+const REMEMBER = /^(boot|missions\.(today|parent|week|defs|payouts|month)|stamps\.(view|parent)|budget\.(init|list|summary|settings|settleView)|events\.list|wiki\.list|chat\.rooms|devices\.list|push\.state)$/;
+
+/* 기억한 답은 기기에도 남겨서, 앱을 새로 열 때 서버를 기다리지 않고 바로 그려요.
+ * PIN을 넣고 쓰는 사람(공용 기기의 엄마·아빠 등)의 답은 남기지 않아요 → 아이가 태블릿을 열어도 안 보여요 */
+const MEMO_KEY = 'fb.memo', MEMO_MAX = 1500000;   // 글자 수 (약 1.5MB). 넘으면 오래된 것부터 빼요
+const kept = new Set();                          // 기기에 남겨도 되는 키
+try {
+  const saved = JSON.parse(store.get(MEMO_KEY) || '[]');
+  if (Array.isArray(saved)) saved.forEach(([k, v]) => { if (k.startsWith(`${session.token}|`)) { memo.set(k, v); kept.add(k); } });
+} catch (e) { /* 깨졌으면 무시 */ }
+let saveTimer = null;
+function keepOnDevice() {
+  clearTimeout(saveTimer);
+  saveTimer = setTimeout(() => {
+    const out = [];
+    let size = 0;
+    for (const k of [...memo.keys()].reverse()) {      // 최근 것부터
+      if (!kept.has(k)) continue;
+      const s = JSON.stringify(memo.get(k));
+      if (size + s.length > MEMO_MAX) continue;
+      size += s.length;
+      out.push([k, memo.get(k)]);
+    }
+    try { localStorage.setItem(MEMO_KEY, JSON.stringify(out.reverse())); } catch (e) { try { localStorage.removeItem(MEMO_KEY); } catch (e2) { /* 괜찮아요 */ } }
+  }, 500);
+}
+export function remember(fn, args, data) {
+  const k = memoKey(fn, args);
+  memo.delete(k);              // 맨 뒤(최근)로 옮기기
+  memo.set(k, data);
+  if (!session.pin) { kept.add(k); keepOnDevice(); }
+}
+/** 기기 연결이 끊기면 기억한 것도 지워요 */
+export function forgetAll() { memo.clear(); kept.clear(); store.set(MEMO_KEY, null); }
 
 export async function call(fn, ...args) {
   const btn = fn !== 'sync' && pressed && Date.now() - pressedAt < 800 && pressed.isConnected ? pressed : null;
@@ -55,7 +88,7 @@ export async function call(fn, ...args) {
   netBar(true);
   try {
     const data = await send(fn, args);
-    if (REMEMBER.test(fn)) memo.set(memoKey(fn, args), data);
+    if (REMEMBER.test(fn)) remember(fn, args, data);
     return data;
   } finally {
     netBar(false);

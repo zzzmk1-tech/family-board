@@ -1,12 +1,14 @@
 // 가족 보드 - 일정 계산 (홈과 달력이 같이 써요)
 import { state, personById } from './state.js';
 import { esc, parseDay, DOW } from './ui.js';
+import { peek } from './api.js';
 
 const COLORS = ['var(--c1)', 'var(--c2)', 'var(--c3)', 'var(--c4)', 'var(--c5)', 'var(--c6)'];
 
 let cache = null;
 export const eventsCache = {
-  get: () => cache,
+  // 아직 안 받았으면 지난번에 기억해 둔 일정을 먼저 (앱을 열자마자 오늘 일정이 보이게)
+  get: () => cache || peek('events.list'),
   set: (list) => { cache = list; },
 };
 
