@@ -56,7 +56,7 @@ async function start() {
     applyBoot(boot);
     renderShell();
     go(location.hash.slice(1) || 'home');
-  } else if (JSON.stringify({ ...cached, v: 0 }) !== JSON.stringify({ ...boot, v: 0 })) {
+  } else if (bootKey(cached) !== bootKey(boot)) {
     // 그사이 바뀐 게 있으면 위쪽·메뉴·지금 화면을 새 정보로
     applyBoot(boot);
     renderTop();
@@ -76,6 +76,11 @@ function keepBoot() {
   if (!state.device) return;
   const { device, me, people, rooms, settings, statuses, wikiCategories, v, missionPending, wishPending } = state;
   remember('boot', [], { device, me, people, rooms, settings, statuses, wikiCategories, v, missionPending, wishPending });
+}
+
+/** 시작 정보 비교용 (칸 순서와 상관없이 같은 내용이면 같게) */
+function bootKey(b) {
+  return JSON.stringify([b.device, b.me, b.people, b.rooms, b.settings, b.missionPending || 0, b.wishPending || 0]);
 }
 
 function applyBoot(boot) {
