@@ -2,7 +2,7 @@
 import { call } from '../api.js';
 import { state } from '../state.js';
 import { esc, avatar, modal, armed, toast, fail, dayKey, parseDay, koDate, DOW } from '../ui.js';
-import { eventsCache, eventsOn, evColor, evRow } from '../events.js';
+import { eventsCache, eventsOn, evColor, evMark, evRow } from '../events.js';
 
 export default {
   id: 'calendar', label: '달력', icon: 'calendar',
@@ -30,9 +30,9 @@ export default {
         h += `<button class="day${dt.getMonth() !== m ? ' out' : ''}${k === today ? ' today' : ''}${k === sel ? ' sel' : ''}" data-day="${k}"
           aria-label="${dt.getMonth() + 1}월 ${dt.getDate()}일, 일정 ${evs.length}개">
           <span class="n num">${dt.getDate()}</span>
-          ${evs.slice(0, 3).map((e) => `<span class="ev" style="--c:${evColor(e)}">${esc(e.time || '')} ${esc(e.title)}</span>`).join('')}
+          ${evs.slice(0, 3).map((e) => `<span class="ev ${e.academy ? 'academy' : 'one'}" style="--c:${evColor(e)}">${evMark(e, 12)}${esc(e.time || '')} ${esc(e.title)}</span>`).join('')}
           ${evs.length > 3 ? `<span class="more">+${evs.length - 3}</span>` : ''}
-          <span class="dots">${evs.slice(0, 4).map((e) => `<i class="dot" style="--c:${evColor(e)}"></i>`).join('')}</span></button>`;
+          <span class="dots">${evs.slice(0, 4).map((e) => `<i class="dot${evMark(e) ? ' mark' : ''}" style="--c:${evColor(e)}">${evMark(e, 13)}</i>`).join('')}</span></button>`;
       }
       root.querySelector('#month').innerHTML = h;
       root.querySelector('#agTitle').textContent = koDate(sel);
@@ -78,6 +78,7 @@ export default {
           <label for="evUntil">언제까지 <span class="sub">(비우면 계속)</span></label>
           <div class="row"><input type="date" id="evUntil" class="grow" value="${esc(ev.until || '')}"><button type="button" class="small ghost nowrap" id="evUntilClear">지우기</button></div>
         </div>
+        <label class="chk academy-chk"><input type="checkbox" id="evAcademy" ${ev.academy ? 'checked' : ''}>📚 학원·방과후 일정이에요</label>
         <label for="evMemo">메모 <span class="sub">(선택)</span></label><input id="evMemo" maxlength="200" value="${esc(ev.memo || '')}" placeholder="예: 물병 챙기기">
         <div class="row end">${isNew ? '' : '<button type="button" class="danger" id="evDel">지우기</button>'}<button class="primary">${isNew ? '추가' : '저장'}</button></div>
       </form>`);
@@ -94,7 +95,7 @@ export default {
         const data = {
           id: ev.id, title: val('#evTitle'), people: checked('#evWho'), date: val('#evDate'), time: val('#evTime'), end: val('#evEnd'),
           repeat: val('#evRepeat'), days: [...f.querySelectorAll('#evDaysBox input[type=checkbox]:checked')].map((x) => Number(x.value)),
-          until: val('#evUntil'), memo: val('#evMemo'),
+          until: val('#evUntil'), memo: val('#evMemo'), academy: f.querySelector('#evAcademy').checked,
         };
         try {
           const saved = await call('events.save', data);
