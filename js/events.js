@@ -2,8 +2,8 @@
 import { state, personById } from './state.js';
 import { esc, parseDay, DOW } from './ui.js';
 import { peek } from './api.js';
-
-const COLORS = ['var(--c1)', 'var(--c2)', 'var(--c3)', 'var(--c4)', 'var(--c5)', 'var(--c6)'];
+import { TONES, toneOf } from './theme.js';
+import { icon } from './icons.js';
 
 let cache = null;
 export const eventsCache = {
@@ -30,11 +30,15 @@ export function occurs(ev, k) {
 }
 export const eventsOn = (list, k) => list.filter((e) => occurs(e, k)).sort((a, b) => (a.time || '99').localeCompare(b.time || '99'));
 
+/** 그 사람의 메인 색 (설정 → 화면 색과 같아요) */
 export function personColor(id) {
-  const i = state.people.findIndex((p) => p.id === id);
-  return i < 0 ? 'var(--muted)' : COLORS[i % COLORS.length];
+  const p = personById(id);
+  return p ? TONES.find((t) => t.id === toneOf(p)).color : 'var(--muted)';
 }
-export const evColor = (e) => (e.people && e.people.length === 1 ? personColor(e.people[0]) : 'var(--accent)');
+// 한 사람 일정은 그 사람 색, 여러 명·가족 모두는 회색
+export const evColor = (e) => (e.people && e.people.length === 1 ? personColor(e.people[0]) : 'var(--muted)');
+/** 일정 앞 그림: 학원·방과후는 책, 매년(생일·기념일)은 케이크 */
+export const evMark = (e, size = 13) => (e.academy ? icon('book', size) : e.repeat === '매년' ? icon('cake', size) : '');
 export const whoText = (e) => (e.people || []).map((id) => personById(id)?.name).filter(Boolean).join(', ') || '가족 모두';
 export const timeText = (e) => (e.time ? (e.end ? `${e.time}–${e.end}` : e.time) : '하루 종일');
 const isLeap = (y) => (y % 4 === 0 && y % 100 !== 0) || y % 400 === 0;
@@ -44,10 +48,10 @@ export const repText = (e) => (e.repeat === '매주'
 
 /** 일정 한 줄 */
 export function evRow(e, { actions = false } = {}) {
-  return `<div class="evrow" style="--c:${evColor(e)}">
+  return `<div class="evrow${e.academy ? ' academy' : ''}" style="--c:${evColor(e)}">
     <span class="t num">${esc(timeText(e))}</span>
-    <div class="grow"><div class="title">${esc(e.title)}</div>
-      <div class="tag">${esc(whoText(e))}${repText(e) ? ' · ' + esc(repText(e)) : ''}${e.memo ? ' · ' + esc(e.memo) : ''}</div></div>
+    <div class="grow"><div class="title">${evMark(e, 15)}${esc(e.title)}</div>
+      <div class="tag">${esc(whoText(e))}${e.academy ? ' · 학원·방과후' : ''}${repText(e) ? ' · ' + esc(repText(e)) : ''}${e.memo ? ' · ' + esc(e.memo) : ''}</div></div>
     ${actions ? `<button class="ghost small" data-evedit="${esc(e.id)}">고치기</button>` : ''}
   </div>`;
 }
