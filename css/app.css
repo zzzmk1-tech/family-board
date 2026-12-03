@@ -291,8 +291,16 @@ button.nowrap:has(> .i) { display: inline-flex; align-items: center; gap: 4px; }
 .day.sel { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent) inset; }
 .day .ev { display: block; font-size: 11px; line-height: 1.35; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; border-left: 3px solid var(--c); padding-left: 4px; }
 .day .more { font-size: 11px; color: var(--muted); }
-.day .dots { display: none; gap: 3px; flex-wrap: wrap; }
-.dot { display: block; width: 7px; height: 7px; border-radius: 50%; background: var(--c); }
+.day .dots { display: none; gap: 3px; flex-wrap: wrap; align-items: center; }
+.dot { display: block; width: 8px; height: 8px; border-radius: 50%; background: var(--c); }
+/* 학원·방과후는 연하게 + 책(선 없이, 책 색이 사람 색), 다른 일정은 사람 색으로 칠해서 눈에 띄게. 휴대폰 점 자리에는 책·케이크 그림 */
+.day .ev.one { background: color-mix(in srgb, var(--c) 22%, transparent); }
+.day .ev.academy { color: var(--muted); border-left: 0; padding-left: 0; }
+.day .ev .i, .evrow .title .i { display: inline-block; color: var(--c); vertical-align: -2px; margin-right: 3px; }
+.dot.mark { width: auto; height: auto; border-radius: 0; background: none; color: var(--c); line-height: 0; }
+.dot.mark .i { stroke-width: 2.4; }
+.evrow.academy .title { color: var(--muted); }
+.academy-chk { align-self: flex-start; }
 .agenda { display: grid; gap: 10px; min-width: 0; }
 
 /* 대화 */
