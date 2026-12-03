@@ -517,7 +517,8 @@ export default {
       });
       const max = Math.max(1, ...r.monthly.map((m) => m.variable + m.fixed));
       body.innerHTML = `${monthBar()}
-        <div class="stat"><b class="num">${won(r.total)}</b><span class="sub">${ymLabel(ym)} 지출 합계 · ${r.count}건${r.unclassified ? ` · 분류 필요 ${r.unclassified}건` : ''}</span></div>
+        <div class="stat"><b class="num">${won(r.total)}</b><span class="sub">${ymLabel(ym)} 생활비 지출 합계 · ${r.count}건${r.unclassified ? ` · 분류 필요 ${r.unclassified}건` : ''}</span>
+          ${r.personalCount ? `<span class="sub">개인 지출 ${r.personalCount}건 (${won(r.personalSum)})은 뺐어요</span>` : ''}</div>
         ${barList('누가 썼나요', r.byMember, (k) => (k === '-' ? '공통' : who(k)))}
         <section class="panel"><h2>카테고리별</h2><div class="sub">변동비 ${won(typeSum['변동비'] || 0)} · 고정비 ${won(typeSum['고정비'] || 0)}</div>
           <div class="tablewrap"><table class="btable">${rows}</table></div></section>
