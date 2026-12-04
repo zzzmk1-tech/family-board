@@ -2,7 +2,7 @@
 // 인사 카드(마스코트·진행 막대) → 포인트 카드 → 탭(오늘 / 이번 달 / 요일별) → 미션 카드
 import { call, peek, remember } from '../api.js';
 import { state } from '../state.js';
-import { esc, toast, fail, DOW, parseDay, dayKey } from '../ui.js';
+import { esc, toast, fail, modal, DOW, parseDay, dayKey } from '../ui.js';
 import { icon } from '../icons.js';
 import { missionIcon } from '../theme.js';
 
@@ -121,7 +121,7 @@ export default {
 
     function itemHtml(m) {
       const st = m.state;
-      const tag = st === 'pending' ? '<span class="mtag">⏳ 확인 기다리는 중 · 다시 누르면 취소</span>'
+      const tag = st === 'pending' ? '<span class="mtag">⏳ 엄마 확인 기다리는 중</span>'
         : st === 'approved' ? `<span class="mtag">✓ 확인 완료${m.byParent ? ' (엄마가 넣음)' : ''}</span>` : '';
       const desc = st === 'other' ? `${esc(m.otherDay)}요일에 이미 했어요` : esc(m.detail);
       const box = st === 'approved' || st === 'pending' ? '✓' : st === 'other' ? esc(m.otherDay) : '';
@@ -163,10 +163,39 @@ export default {
     body.addEventListener('click', async (e) => {
       const t = e.target.closest('[data-toggle]');
       if (t) {
-        // 누르는 순간 화면부터 바꾸고(체크 ↔ 취소), 저장은 뒤에서 해요. 실패하면 되돌려요.
         const id = t.dataset.toggle;
         const item = data.items.find((x) => x.id === id);
         if (!item || pendingIds.has(id)) return;
+        // 이미 체크한 미션을 또 누르면 (잘못 눌러 체크가 사라지지 않게) 한 번 더 물어봐요
+        if (item.state === 'pending') { askCancel(item); return; }
+        toggle(item);
+        return;
+      }
+      const m = e.target.closest('[data-ym]');
+      if (m) {
+        const base = parseDay((month ? month.ym : data.date.slice(0, 7)) + '-01');
+        base.setMonth(base.getMonth() + Number(m.dataset.ym));
+        ym = `${base.getFullYear()}-${String(base.getMonth() + 1).padStart(2, '0')}`;
+        month = null; drawMonth();
+      }
+    });
+
+    function askCancel(item) {
+      const md = modal('체크를 취소할까요?', `<div class="stack">
+        <p><b>${esc(item.title)}</b><br>체크를 취소하면 엄마 확인을 기다리는 것도 없어져요.</p>
+        <div class="row end"><button type="button" class="primary" data-close>아니요, 그대로 둘래요</button>
+          <button type="button" class="ghost" id="cYes">네, 취소할래요</button></div></div>`);
+      md.el.querySelector('#cYes').onclick = () => {
+        md.close();
+        const cur = data.items.find((x) => x.id === item.id);   // 그사이 화면이 새로 바뀌었을 수 있어요
+        if (cur && cur.state === 'pending' && !pendingIds.has(cur.id)) toggle(cur);
+      };
+    }
+
+    /** 체크 ↔ 취소: 누르는 순간 화면부터 바꾸고, 저장은 뒤에서 해요. 실패하면 되돌려요 */
+    async function toggle(item) {
+      {   // (예전 클릭 코드 그대로)
+        const id = item.id;
         const prev = JSON.parse(JSON.stringify(data));
         const wasPending = item.state === 'pending';
         item.state = wasPending ? 'none' : 'pending';
@@ -190,16 +219,8 @@ export default {
           fail(err);
         }
         busy = pendingIds.size > 0;
-        return;
       }
-      const m = e.target.closest('[data-ym]');
-      if (m) {
-        const base = parseDay((month ? month.ym : data.date.slice(0, 7)) + '-01');
-        base.setMonth(base.getMonth() + Number(m.dataset.ym));
-        ym = `${base.getFullYear()}-${String(base.getMonth() + 1).padStart(2, '0')}`;
-        month = null; drawMonth();
-      }
-    });
+    }
 
     // 확인 소식(cheer)은 화면을 연 동안 계속 보여줘요
     // 받는 사이에 체크했으면(gen이 바뀜) 그 답은 버려요 (체크 전 내용이라서)
