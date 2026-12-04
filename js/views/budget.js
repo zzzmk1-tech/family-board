@@ -25,7 +25,7 @@ export default {
   mount(root) {
     let tab = 'add', init = null, ym = dayKey().slice(0, 7), list = null, filter = '전체', set = null;
     // 정산하는 사람(엄마: 설정에 온라인용 생활비를 적은 사람)의 내 내역에만 [정산] 버튼
-    const canMark = (t) => init.advance > 0 && t.member === init.me;
+    const canMark = (t) => init.advance > 0 && t.member === init.me && !t.personal;   // 개인 지출은 정산에 안 담아요
     // 'KB카드' → 'KB카드(아빠)' (설정 → 결제수단에서 누구 카드인지 정한 것)
     const payLabel = (p) => { const o = (init.payOwners || {})[p]; return o ? `${p}(${who(o)})` : p; };
     const lifeMsg = (personal) => (personal ? '내 개인 지출이에요. 다른 가족에게 보이지 않고 요약에서 빠져요.' : '생활비예요. 다른 가족도 볼 수 있어요.');
