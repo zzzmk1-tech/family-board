@@ -68,8 +68,27 @@ export default {
     const loadPay = () => { loading(); return call('missions.payouts').then((p) => { pays = p; if (tab === 'pay') drawPay(); }).catch(fail); };
 
     /* ---------- 확인 ---------- */
+    // 아이별 탭: 한 번에 한 아이만 보여줘요 (화면이 길어지지 않게)
+    let kidSel = null, histOpen = false;   // 기록 칸을 펼쳐 두었으면 화면을 다시 그려도 펼친 채로
+    body.addEventListener('toggle', (e) => { if (e.target.id === 'hist') histOpen = e.target.open; }, true);
+    const EX_STATE = { approved: '확인됨', pending: '확인 대기', none: '안 함' };
+    function historyHtml(k) {
+      const sp = k.special || [], ex = k.extras || [];
+      if (!sp.length && !ex.length) return '';
+      return `<details class="guide" id="hist"${histOpen ? ' open' : ''}><summary>📜 최근 30일 기록 <span class="sub">(🏆 특별 ${sp.length} · ➕ 추가 ${ex.length})</span></summary>
+        ${sp.length ? `<h3>🏆 특별 미션</h3><div class="list">${sp.map((s) => `<div class="item">
+            <div class="grow"><b>${esc(s.title)}</b><br><span class="sub">${esc(s.dateLabel)}${s.points ? ` · +${s.points.toLocaleString()}` : ''}${s.stamps ? ` · 도장 ${s.stamps}개` : ''}</span></div>
+            ${s.paid ? '<span class="sub">지급됨</span>' : `<button class="small ghost" data-spdel="${esc(s.id)}">지우기</button>`}</div>`).join('')}</div>` : ''}
+        ${ex.length ? `<h3>➕ 추가 미션</h3><div class="list">${ex.map((x) => `<div class="item">
+            <div class="grow"><b>${esc(x.title)}</b><br><span class="sub">${x.date === parent.date ? '오늘' : esc(x.dateLabel)} · +${x.points.toLocaleString()} · ${EX_STATE[x.state] || ''}</span></div>
+            ${x.checked ? '' : `<button class="small ghost" data-exdel="${esc(x.id)}">지우기</button>`}</div>`).join('')}</div>` : ''}
+      </details>`;
+    }
     function drawCheck() {
-      body.innerHTML = parent.kids.map((k) => `<section class="panel">
+      if (!parent.kids.some((k) => k.kidId === kidSel)) kidSel = parent.kids.length ? parent.kids[0].kidId : null;
+      const tabs = parent.kids.length > 1 ? `<div class="seg" role="tablist" id="kidTabs">${parent.kids.map((k) => `<button role="tab" data-kid-tab="${esc(k.kidId)}"
+          class="${k.kidId === kidSel ? 'on' : ''}" aria-selected="${k.kidId === kidSel}">${esc(k.name)}${k.pending ? ` <span class="chip warnchip">${k.pending}</span>` : ''}</button>`).join('')}</div>` : '';
+      body.innerHTML = tabs + parent.kids.filter((k) => k.kidId === kidSel).map((k) => `<section class="panel">
         <div class="head"><div class="row">${avatar(personById(k.kidId), 36)}<h2>${esc(k.name)}</h2>
             ${k.pending ? `<span class="chip warnchip">확인 대기 ${k.pending}</span>` : ''}</div>
           <div class="row">${k.pending ? `<button class="primary small" data-allok="${esc(k.kidId)}">모두 확인</button>` : ''}
@@ -82,14 +101,9 @@ export default {
         ${partsText(k.todayParts, true) ? `<p class="sub" style="margin:4px 2px 8px">오늘: ${esc(partsText(k.todayParts, true))}</p>` : ''}
         <div class="missions">${k.items.length ? k.items.map((m) => rowHtml(k.kidId, parent.date, m)).join('') : '<div class="empty">오늘은 미션이 없어요.</div>'}</div>
         ${k.past.length ? `<h3>지난 날 확인 안 한 미션</h3><div class="missions">${k.past.map((m) => rowHtml(k.kidId, m.date, { ...m, state: 'pending', kind: '' }, m.dateLabel)).join('')}</div>` : ''}
-        ${(k.special || []).length ? `<h3>🏆 특별 미션 <span class="sub">(최근 30일)</span></h3><div class="list">${k.special.map((s) => `<div class="item">
-            <div class="grow"><b>${esc(s.title)}</b><br><span class="sub">${esc(s.dateLabel)}${s.points ? ` · +${s.points.toLocaleString()}` : ''}${s.stamps ? ` · 도장 ${s.stamps}개` : ''}</span></div>
-            ${s.paid ? '<span class="sub">지급됨</span>' : `<button class="small ghost" data-spdel="${esc(s.id)}">지우기</button>`}</div>`).join('')}</div>` : ''}
-        ${(k.extras || []).length ? `<h3>➕ 추가 미션</h3><div class="list">${k.extras.map((x) => `<div class="item">
-            <div class="grow"><b>${esc(x.title)}</b><br><span class="sub">${x.date === parent.date ? '오늘' : esc(x.dateLabel)} · +${x.points.toLocaleString()} · 도장 1개</span></div>
-            ${x.checked ? '<span class="sub">체크함</span>' : `<button class="small ghost" data-exdel="${esc(x.id)}">지우기</button>`}</div>`).join('')}</div>` : ''}
-        <button class="add-btn" data-extra="${esc(k.kidId)}">➕ 오늘 추가 미션 주기</button>
-        <button class="add-btn" data-special="${esc(k.kidId)}">🏆 특별 미션 넣기</button>
+        <div class="grid2"><button class="add-btn" data-extra="${esc(k.kidId)}">➕ 오늘 추가 미션</button>
+          <button class="add-btn" data-special="${esc(k.kidId)}">🏆 특별 미션 넣기</button></div>
+        ${historyHtml(k)}
       </section>`).join('') || '<div class="empty">아이로 등록된 가족이 없어요. 설정에서 가족을 추가해 주세요.</div>';
     }
 
@@ -354,6 +368,8 @@ export default {
         actFast([[ab.dataset.kid, ab.dataset.date, ab.dataset.mid, ab.dataset.act]]);
         return;
       }
+      const kt = t.closest('[data-kid-tab]');
+      if (kt) { kidSel = kt.dataset.kidTab; drawCheck(); return; }
       const all = t.closest('[data-allok]');
       if (all) {
         const k = parent.kids.find((x) => x.kidId === all.dataset.allok);
