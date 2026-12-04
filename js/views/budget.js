@@ -24,6 +24,10 @@ export default {
   visible: (s) => !!s.me && s.me.role === '부모',
   mount(root) {
     let tab = 'add', init = null, ym = dayKey().slice(0, 7), list = null, filter = '전체', set = null;
+    // 정산하는 사람(엄마: 설정에 온라인용 생활비를 적은 사람)의 내 내역에만 [정산] 버튼
+    const canMark = (t) => init.advance > 0 && t.member === init.me;
+    // 'KB카드' → 'KB카드(아빠)' (설정 → 결제수단에서 누구 카드인지 정한 것)
+    const payLabel = (p) => { const o = (init.payOwners || {})[p]; return o ? `${p}(${who(o)})` : p; };
 
     root.innerHTML = `<div class="seg" role="tablist" id="tabs">
         <button role="tab" data-tab="add">입력</button><button role="tab" data-tab="list">내역</button>
@@ -245,7 +249,7 @@ export default {
         </div>
         <label for="fDate">날짜</label><input type="date" id="fDate" value="${esc(tx.date || dayKey())}">
         <span class="label">결제수단</span>
-        <div class="chips">${init.payments.map((p) => `<button type="button" data-pay="${esc(p)}" class="${lastPay === p ? 'on' : ''}">${esc(p)}</button>`).join('')}</div>
+        <div class="chips">${init.payments.map((p) => `<button type="button" data-pay="${esc(p)}" class="${lastPay === p ? 'on' : ''}">${esc(payLabel(p))}</button>`).join('')}</div>
         <span class="label">누구를 위한 지출인가요? <span class="sub">(생활비 정산)</span></span>
         <div class="chips life-pick"><button type="button" data-life="0" class="${tx.personal ? '' : 'on'}">생활비</button><button type="button" data-life="1" class="${tx.personal ? 'on' : ''}">내 개인</button></div>
         <p class="sub" id="fLifeMsg">${tx.personal ? '내 개인 지출이에요. 정산에서 빠져요.' : '생활비예요. 정산에 들어가요.'}</p>
@@ -333,8 +337,6 @@ export default {
       return `<div class="monthbar"><button class="cal-nav" data-mv="-1" aria-label="이전 달">‹</button><b>${ymLabel(ym)}</b>
         <button class="cal-nav" data-mv="1" aria-label="다음 달">›</button></div>`;
     }
-    // 다른 가족 카드·통장으로 낸 것이면 그 사람 ID (정산에서 빠져요)
-    const payOwner = (t) => { const o = (init.payOwners || {})[t.payment]; return o && t.member && o !== t.member ? o : ''; };
     function drawList() {
       // 다른 가족 내역은 어차피 합계 한 줄로만 보여서, 사람 대신 '분류 필요·생활비·개인'으로 나눠 봐요
       const filters = ['전체', '분류 필요', '생활비', '개인'];
@@ -356,10 +358,11 @@ export default {
           const d = parseDay(t.date);
           rows += `<div class="dayhead"><span>${d.getMonth() + 1}월 ${d.getDate()}일 ${'일월화수목금토'[d.getDay()]}요일</span><span class="num">${won(daySum[t.date])}</span></div>`;
         }
-        rows += `<button class="tx" data-tx="${esc(t.id)}"><div class="grow"><div class="m">${esc(t.memo || t.category)}</div>
-          <div class="c">${esc(t.category)}${t.payment ? ' · ' + esc(t.payment) : ''}${t.member ? ' · ' + esc(who(t.member)) : ''}
+        rows += `${canMark(t) ? '<div class="txrow">' : ''}<button class="tx" data-tx="${esc(t.id)}"><div class="grow"><div class="m">${esc(t.memo || t.category)}</div>
+          <div class="c">${esc(t.category)}${t.payment ? ' · ' + esc(payLabel(t.payment)) : ''}${t.member ? ' · ' + esc(who(t.member)) : ''}
           ${t.source === '자동' ? '<span class="btag">자동</span>' : ''}${t.source === '고정비' ? '<span class="btag">고정비</span>' : ''}${t.source === '가져오기' ? '<span class="btag">엑셀</span>' : ''}
-          ${t.category === '미분류' ? '<span class="btag warn">분류 필요</span>' : ''}${t.personal ? '<span class="btag personal">개인</span>' : ''}${t.splitId ? '<span class="btag">나눔</span>' : ''}${payOwner(t) ? `<span class="btag">${esc(who(payOwner(t)))} 돈</span>` : ''}</div></div><div class="a num">${won(t.amount)}</div></button>`;
+          ${t.category === '미분류' ? '<span class="btag warn">분류 필요</span>' : ''}${t.personal ? '<span class="btag personal">개인</span>' : ''}${t.splitId ? '<span class="btag">나눔</span>' : ''}</div></div><div class="a num">${won(t.amount)}</div></button>${canMark(t)
+          ? `<button class="stog${t.settle ? ' on' : ''}" data-mark="${esc(t.id)}" aria-pressed="${t.settle ? 'true' : 'false'}" aria-label="정산에 담기">${t.settle ? '✓ 정산' : '정산'}</button></div>` : ''}`;
       });
       body.innerHTML = `${monthBar()}
         <div class="stat"><b class="num">${won(total)}</b><span class="sub">${items.length}건${unc ? ` · 분류가 필요한 내역 ${unc}건` : ''}</span></div>
@@ -440,49 +443,46 @@ export default {
       return `<div class="monthbar"><button class="cal-nav" data-smv="-1" aria-label="이전 달">‹</button><b>${ymLabel(sYm)} 정산</b>
         <button class="cal-nav" data-smv="1" aria-label="다음 달">›</button></div>`;
     }
-    const catRows = (cats) => cats.map((x) => `<div class="hl"><span>${esc(x.name)}</span><span class="num">${won(x.amount)}</span></div>`).join('');
-    const sumCard = (s, giver) => `<div class="settle-card">
-        <div class="hl"><span>생활비로 쓴 돈 <span class="sub">${s.count}건</span></span><b class="num">${won(s.spent)}</b></div>
-        <div class="hl sub"><span>미리 ${giver ? '준' : '받은'} 생활비</span><span class="num">− ${won(s.advance)}</span></div>
-        <div class="settle-line"></div>
-        <div class="hl"><span>${s.due >= 0 ? (giver ? '보내 줄 돈' : '더 받을 돈') : (giver ? '돌려받을 돈' : '돌려줄 돈')}</span><b class="num settle-due">${won(Math.abs(s.due))}</b></div></div>`;
-    const txRows = (items) => items.map((t) => `<button class="tx" data-stx="${esc(t.id)}"><div class="grow"><div class="m">${esc(t.memo || t.category)}</div>
-        <div class="c">${esc(t.date.slice(5).replace('-', '/'))} · ${esc(t.category)}${t.source === '고정비' ? ' <span class="btag">고정비</span>' : ''}</div></div><div class="a num">${won(t.amount)}</div></button>`).join('');
+    // 엄마가 보내던 표 모양: 사람(묶음) | 항목 | 금액, 맨 아래 합계
+    const lineTable = (lines, due) => {
+      let prev = '';
+      const rows = lines.map((l) => { const g = l.group !== prev ? l.group : ''; prev = l.group;
+        return `<tr${g ? ' class="g1"' : ''}><td class="sg">${esc(g === '생활비' ? '' : g)}</td><td>${esc(l.name)}</td><td class="n num">${l.amount < 0 ? '− ' : ''}${won(Math.abs(l.amount))}</td></tr>`; }).join('');
+      return `<div class="tablewrap"><table class="btable stable">${rows}<tr class="sum"><td colspan="2">합계</td><td class="n num">${won(due)}</td></tr></table></div>`;
+    };
+    const lineText = (s) => { let prev = ''; return `${ymLabel(s.ym)} 생활비 정산\n` + s.lines.map((l) => { const g = l.group !== prev && l.group !== '생활비' ? `[${l.group}] ` : ''; prev = l.group;
+      return `${g}${l.name} ${l.amount < 0 ? '-' : ''}${Math.abs(l.amount).toLocaleString('ko-KR')}`; }).join('\n') + `\n합계 ${s.due.toLocaleString('ko-KR')}원`; };
+    const txRows = (items) => items.map((t) => `<div class="txrow"><button class="tx" data-stx="${esc(t.id)}"><div class="grow"><div class="m">${esc(t.memo || t.category)}</div>
+        <div class="c">${esc(t.date.slice(5).replace('-', '/'))} · ${esc(t.category)}${t.payment ? ' · ' + esc(payLabel(t.payment)) : ''}</div></div><div class="a num">${won(t.amount)}</div></button>
+        <button class="stog on" data-mark="${esc(t.id)}" aria-label="정산에서 빼기">빼기</button></div>`).join('');
 
     function drawSettle() {
       if (!sv || sv.ym !== sYm) return;
       const k = sv.calc, mine = sv.mine, others = sv.others.filter((s) => s.ym === sYm);
-      const changed = mine && (mine.spent !== k.spent || mine.advance !== k.advance);
+      const changed = mine && (mine.due !== k.due || JSON.stringify(mine.lines) !== JSON.stringify(k.lines));
       const showMine = !!mine || sv.advanceDefault > 0;
       let html = settleBar();
       if (showMine) {
+        const shown = mine && !changed ? mine : k;
         html += `<section class="panel"><div class="hl"><h2>내 생활비 정산</h2>${mine ? `<span class="btag ok">정산 끝 · ${atLabel(mine.at)}</span>` : '<span class="sub">아직 안 함</span>'}</div>
-          ${sumCard(mine && !changed ? mine : k, false)}
-          ${changed ? `<p class="sub warn">정산한 뒤 내역이 바뀌었어요. 정산한 금액은 ${won(Math.abs(mine.due))}, 지금 계산은 ${won(Math.abs(k.due))}이에요. 맞추려면 '정산 다시 하기'를 눌러 주세요.</p>` : ''}
-          <label class="row" style="gap:8px;align-items:center"><span class="sub">이 달 미리 받은 생활비</span>
+          ${k.count || mine ? lineTable(shown.lines, shown.due) : `<div class="empty">아직 정산에 담은 내역이 없어요.</div>`}
+          <p class="sub">내역 탭에서 받을 돈에 넣을 것만 [정산]을 눌러 담아요. 고정비는 한 줄씩, 나머지는 '식료품 외'로 더해져요.
+            내용 앞에 <b>소율 실비보험</b>처럼 이름을 쓰면 그 사람 칸에 들어가요.</p>
+          ${changed ? `<p class="sub warn">정산한 뒤 담은 내역이 바뀌었어요. 정산한 금액은 ${won(mine.due)}, 지금 계산은 ${won(k.due)}이에요. 맞추려면 '정산 다시 하기'를 눌러 주세요.</p>` : ''}
+          <label class="row" style="gap:8px;align-items:center"><span class="sub">온라인용 생활비 (선지급)</span>
             <input id="sAdv" class="num" inputmode="numeric" style="max-width:150px" value="${esc(String(k.advance))}"></label>
-          ${k.personalCount ? `<details class="guide"><summary>개인 지출 ${k.personalCount}건 (${won(k.personalSum)})은 뺐어요</summary><div class="txlist">${txRows(k.personal)}</div></details>` : ''}
-          ${k.paidCount ? `<details class="guide"><summary>다른 가족 카드·통장으로 쓴 것 ${k.paidCount}건 (${won(k.paidSum)})은 뺐어요</summary>
-            <p class="sub">이미 그 사람 돈으로 나간 거라 받을 돈에 넣지 않아요. 요약의 생활비 합계에는 들어가요.</p><div class="txlist">${txRows(k.paid)}</div></details>` : ''}
-          <details class="guide"><summary>생활비 내역 ${k.count}건 보기</summary>
-            <div class="stack" style="margin:8px 0">${catRows(k.cats) || '<div class="empty">생활비 내역이 없어요</div>'}</div>
-            <div class="txlist">${txRows(k.life)}</div><p class="sub">내역을 누르면 고치거나 '내 개인'으로 바꿀 수 있어요.</p></details>
-          ${k.commonCount ? `<details class="guide"><summary>누가 냈는지 안 정한 공통 지출 ${k.commonCount}건 (${won(k.commonSum)})은 빠졌어요</summary>
-            <p class="sub">내 통장에서 나간 것이면 '내가 냈어요'를 누르세요. 고정비는 설정 → 고정비에서 '누구 통장'을 정해 두면 다음 달부터 저절로 들어가요.</p>
-            <div class="list">${k.common.map((t) => `<div class="item"><div class="grow">${esc(t.memo || t.category)}<br><span class="sub">${esc(t.date.slice(5).replace('-', '/'))} · ${esc(t.category)}</span></div>
-              <b class="num">${won(t.amount)}</b><button class="small" data-claim="${esc(t.id)}">내가 냈어요</button></div>`).join('')}</div></details>` : ''}
-          <button class="primary big-btn" id="sGo">${mine ? '정산 다시 하기' : `${mLabel(sYm)} 정산하기`}</button>
-          <p class="sub">누르면 지금 금액으로 정해지고, 다른 가족(엄마·아빠)에게 알림이 가요.</p></section>`;
+          <details class="guide"><summary>정산에 담은 내역 ${k.count}건 보기</summary>
+            <div class="txlist">${txRows(k.items) || '<div class="empty">없어요</div>'}</div><p class="sub">내역을 누르면 고칠 수 있어요.</p></details>
+          <div class="row"><button class="primary big-btn grow" id="sGo">${mine ? '정산 다시 하기' : `${mLabel(sYm)} 정산하기`}</button>
+            ${k.count || mine ? `<button class="big-btn" data-copy-text="${esc(lineText(shown))}">복사</button>` : ''}</div>
+          <p class="sub">정산하기를 누르면 지금 금액으로 정해지고 아빠에게 알림이 가요. [복사]는 카톡으로 보낼 글을 복사해요.</p></section>`;
       }
       if (others.length) {
         html += others.map((s) => `<section class="panel"><div class="hl"><h2>${esc(who(s.personId))}의 ${mLabel(s.ym)} 생활비 정산</h2><span class="sub">${atLabel(s.at)}</span></div>
-          ${sumCard(s, true)}
-          ${s.cats.length ? `<div class="stack" style="margin-top:8px"><span class="label">카테고리별</span>${catRows(s.cats)}</div>` : ''}
-          ${s.personalCount ? `<p class="sub">개인 지출 ${s.personalCount}건은 빠졌어요.</p>` : ''}
-          ${s.paidCount ? `<p class="sub">다른 가족 카드·통장으로 쓴 것 ${s.paidCount}건 (${won(s.paidSum)})은 빠졌어요.</p>` : ''}</section>`).join('');
+          ${lineTable(s.lines, s.due)}<p class="sub">보내 줄 돈 <b class="num">${won(s.due)}</b></p></section>`).join('');
       } else if (!showMine) {
         html += `<div class="empty">${mLabel(sYm)} 정산이 아직 오지 않았어요.</div>
-          <p class="sub">생활비를 받는 쪽이면 설정 → 생활비 정산에 매달 미리 받는 금액을 적어 주세요. 그러면 여기서 정산할 수 있어요.</p>`;
+          <p class="sub">생활비를 받는 쪽이면 설정 → 생활비 정산에 매달 온라인용 생활비(선지급)를 적어 주세요. 그러면 여기서 정산할 수 있어요.</p>`;
       }
       const past = sv.others.filter((s) => s.ym !== sYm);
       if (past.length) html += `<section class="panel"><h2>지난 정산</h2><div class="list">${past.map((s) => `<button class="item" data-sym="${esc(s.ym)}"><span class="grow">${esc(ymLabel(s.ym))} · ${esc(who(s.personId))}</span><b class="num">${won(s.due)}</b></button>`).join('')}</div></section>`;
@@ -491,8 +491,8 @@ export default {
     }
     async function doSettle(btn) {
       const adv = calc(body.querySelector('#sAdv').value || '0');
-      if (adv == null || adv < 0) { toast('미리 받은 생활비를 숫자로 적어 주세요'); return; }
-      if (!armed(btn, `${mLabel(sYm)} 정산할까요? 다른 가족에게 알림이 가요`)) return;
+      if (adv == null || adv < 0) { toast('온라인용 생활비를 숫자로 적어 주세요'); return; }
+      if (!armed(btn, `${mLabel(sYm)} 정산할까요? 아빠에게 알림이 가요`)) return;
       btn.disabled = true;
       try {
         await call('budget.settle', sYm, adv);
@@ -545,8 +545,9 @@ export default {
       set.categories.forEach((c) => { const k = c.type + '|' + c.group; (groups[k] = groups[k] || []).push(c); });
       body.innerHTML = `
         <section class="panel"><h2>생활비 정산</h2>
-          <p class="sub">생활비를 받는 쪽만 적어요. 매달 미리 받는 생활비를 적어 두면, 정산 탭에서 '생활비로 쓴 돈 − 이 금액'을 계산해요.</p>
-          <div class="copy"><input id="advIn" class="num" inputmode="numeric" placeholder="예: 2000000" value="${set.advance ? esc(String(set.advance)) : ''}" aria-label="매달 미리 받는 생활비"><button id="advSave">저장</button></div>
+          <p class="sub">정산하는 사람(엄마)만 적어요. 매달 미리 받는 <b>온라인용 생활비</b>예요. 적으면 내역에 [정산] 버튼이 생기고,
+            정산표에 '온라인용 생활비(+)'와 '온라인용 생활비 선지급(−)' 줄이 들어가요.</p>
+          <div class="copy"><input id="advIn" class="num" inputmode="numeric" placeholder="예: 300000" value="${set.advance ? esc(String(set.advance)) : ''}" aria-label="매달 온라인용 생활비"><button id="advSave">저장</button></div>
           ${set.advance ? `<p class="sub">지금: 매달 ${won(set.advance)}</p>` : ''}</section>
         <section class="panel"><h2>내 내역 공개</h2>
           <label class="chk"><input type="checkbox" id="openTog" ${set.open ? 'checked' : ''}> 다른 가족에게 내 건별 내역 보여주기</label>
@@ -572,7 +573,7 @@ export default {
           <div class="row end"><button class="small" id="tryGo">어떻게 읽히나 보기</button></div><div id="tryOut" class="sub"></div>
           <div class="row end"><button class="ghost small" id="newKey">주소 새로 만들기</button></div></section>
         <section class="panel"><h2>결제수단</h2><p class="sub">'문자 속 이름'이 결제 문자에 있으면 자동 입력 때 이 결제수단으로 기록돼요.</p>
-          <div class="list">${set.payments.map((p, i) => `<div class="item"><div class="grow"><b>${esc(p.name)}</b>${p.owner ? ` <span class="btag">${esc(who(p.owner))} 돈</span>` : ''}${p.words ? `<br><span class="sub">문자 속 이름: ${esc(p.words)}</span>` : ''}</div>
+          <div class="list">${set.payments.map((p, i) => `<div class="item"><div class="grow"><b>${esc(p.name)}${p.owner ? `(${esc(who(p.owner))})` : ''}</b>${p.owner ? '' : ' <span class="sub">누구 카드인지 정해 주세요</span>'}${p.words ? `<br><span class="sub">문자 속 이름: ${esc(p.words)}</span>` : ''}</div>
             <button class="small" data-pay-edit="${i}">수정</button><button class="small ghost" data-pay-del="${i}">삭제</button></div>`).join('')}</div>
           <button class="add-btn" data-pay-edit="-1">+ 결제수단 추가</button></section>
         <section class="panel"><h2>카테고리</h2>
@@ -589,16 +590,23 @@ export default {
     const afterSet = (d, msg) => { set = d; drawSet(); toast(msg); call('budget.init').then((x) => { init = x; }).catch(() => {}); };
 
     function editPay(i) {
-      const p = i >= 0 ? set.payments[i] : { name: '', words: '', owner: '' };
+      const p = i >= 0 ? set.payments[i] : { name: '', words: '', owner: set.me };
       const md = modal(i >= 0 ? '결제수단 수정' : '결제수단 추가', `<form class="stack" id="pf">
         <label for="pn">이름</label><input id="pn" maxlength="30" value="${esc(p.name)}" placeholder="예: KB 체크카드" required>
         <label for="pw">문자 속 이름 <span class="sub">(선택, 쉼표로 여러 개)</span></label><input id="pw" maxlength="60" value="${esc(p.words)}" placeholder="예: KB,국민">
-        <label for="po">누구 돈으로 나가나요?</label><select id="po"><option value="">쓰는 사람 돈 (정산에 들어가요)</option>${init.members.map((m) => `<option value="${esc(m.id)}" ${p.owner === m.id ? 'selected' : ''}>${esc(m.name)} 돈</option>`).join('')}</select>
-        <p class="sub">예: 아빠 카드를 엄마가 써도 아빠가 이미 낸 돈이라, 엄마 정산의 '받을 돈'에서는 빠지고 요약에는 그대로 들어가요.</p>
+        <span class="label">누구 카드인가요?</span>
+        <div class="chips" id="po">${init.members.map((m) => `<button type="button" data-po="${esc(m.id)}" class="${p.owner === m.id ? 'on' : ''}">${esc(m.name)}</button>`).join('')}</div>
+        <p class="sub">입력할 때 결제수단 옆에 'KB카드(아빠)'처럼 보여요.</p>
         <button class="primary">저장하기</button></form>`);
+      md.el.querySelector('#po').onclick = (e) => {
+        const b = e.target.closest('[data-po]'); if (!b) return;
+        md.el.querySelectorAll('[data-po]').forEach((x) => x.classList.toggle('on', x === b));
+      };
       md.el.querySelector('#pf').onsubmit = async (e) => {
         e.preventDefault();
-        const item = { name: md.el.querySelector('#pn').value.trim(), words: md.el.querySelector('#pw').value.trim(), owner: md.el.querySelector('#po').value };
+        const ob = md.el.querySelector('[data-po].on');
+        if (!ob) { toast('엄마·아빠 중 누구 카드인지 골라 주세요'); return; }
+        const item = { name: md.el.querySelector('#pn').value.trim(), words: md.el.querySelector('#pw').value.trim(), owner: ob.dataset.po };
         const all = set.payments.slice(); if (i >= 0) all[i] = item; else all.push(item);
         try { const d = await call('budget.savePayments', all); md.close(); afterSet(d, '저장했어요'); } catch (err) { fail(err); }
       };
@@ -698,8 +706,21 @@ export default {
       }
       const sym = t.closest('[data-sym]'); if (sym) { sYm = sym.dataset.sym; loadSettle(); return; }
       const stx = t.closest('[data-stx]');
-      if (stx) { const k = sv.calc; const x = k.life.concat(k.personal).find((y) => y.id === stx.dataset.stx); if (x) openEdit(x, loadSettle); return; }
+      const mk = t.closest('[data-mark]');
+      if (mk) {
+        const on = !mk.classList.contains('on'); mk.disabled = true;
+        try {
+          await call('budget.mark', mk.dataset.mark, on);
+          toast(on ? '정산에 담았어요' : '정산에서 뺐어요');
+          if (tab === 'settle') loadSettle();
+          else { const x = list.items.find((y) => y.id === mk.dataset.mark); if (x) x.settle = on; drawList(); }
+        } catch (err) { fail(err); mk.disabled = false; }
+        return;
+      }
+      if (stx) { const x = sv.calc.items.find((y) => y.id === stx.dataset.stx); if (x) openEdit(x, loadSettle); return; }
       if (t.closest('#sGo')) { doSettle(t.closest('#sGo')); return; }
+      const ct = t.closest('[data-copy-text]');
+      if (ct) { try { await navigator.clipboard.writeText(ct.dataset.copyText); toast('복사했어요. 카톡에 붙여 넣으세요'); } catch (err) { toast('복사하지 못했어요'); } return; }
       const cl = t.closest('[data-claim]');
       if (cl) { cl.disabled = true; try { await call('budget.claim', cl.dataset.claim); toast('내 생활비에 넣었어요'); loadSettle(); } catch (err) { fail(err); cl.disabled = false; } return; }
       if (t.closest('#advSave')) {
