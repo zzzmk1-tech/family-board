@@ -250,8 +250,14 @@ function mountParent(root) {
     emit('top');
   };
 
+  // 아이별 탭: 한 번에 한 아이만 (미션 확인과 같아요). 탭 옆 숫자 = 개수 정하기·사 달래요
+  let kidSel = null;
+  const todo = (k) => k.wishes.filter((w) => w.status === '대기' || w.status === '요청').length;
   function draw() {
-    root.innerHTML = `<div class="view-body">${d.kids.map((k) => {
+    if (!d.kids.some((k) => k.kidId === kidSel)) kidSel = d.kids.length ? d.kids[0].kidId : null;
+    const tabs = d.kids.length > 1 ? `<div class="seg" role="tablist">${d.kids.map((k) => `<button role="tab" data-kid-tab="${esc(k.kidId)}"
+        class="${k.kidId === kidSel ? 'on' : ''}" aria-selected="${k.kidId === kidSel}">${esc(k.name)}${todo(k) ? ` <span class="chip warnchip">${todo(k)}</span>` : ''}</button>`).join('')}</div>` : '';
+    root.innerHTML = `<div class="view-body">${tabs}${d.kids.filter((k) => k.kidId === kidSel).map((k) => {
       const goal = k.wishes.find((w) => w.goal);
       const have = goal ? k.available + (goal.status === '요청' ? goal.stamps : 0) : 0;
       return `<section class="panel">
@@ -300,6 +306,7 @@ function mountParent(root) {
 
   root.addEventListener('click', async (e) => {
     const t = e.target;
+    const kt = t.closest('[data-kid-tab]'); if (kt) { kidSel = kt.dataset.kidTab; draw(); return; }
     const wa = t.closest('[data-wadd]'); if (wa) return wishForm({ kidId: wa.dataset.wadd, rate: d.rate, parent: true, onSaved: (x) => after(x) });
     const ws = t.closest('[data-wset],[data-wedit]');
     if (ws) { const w = findWish(ws.dataset.wset || ws.dataset.wedit); return wishForm({ wish: w, kidId: w.kidId, rate: d.rate, parent: true, onSaved: (x) => after(x) }); }
