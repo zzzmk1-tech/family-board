@@ -333,11 +333,15 @@ export default {
       return `<div class="monthbar"><button class="cal-nav" data-mv="-1" aria-label="이전 달">‹</button><b>${ymLabel(ym)}</b>
         <button class="cal-nav" data-mv="1" aria-label="다음 달">›</button></div>`;
     }
+    // 다른 가족 카드·통장으로 낸 것이면 그 사람 ID (정산에서 빠져요)
+    const payOwner = (t) => { const o = (init.payOwners || {})[t.payment]; return o && t.member && o !== t.member ? o : ''; };
     function drawList() {
-      const members = ['전체', '미분류', ...init.members.map((m) => m.id)];
-      const items = list.items.filter((t) => filter === '전체' || (filter === '미분류' ? t.category === '미분류' : t.member === filter));
+      // 다른 가족 내역은 어차피 합계 한 줄로만 보여서, 사람 대신 '분류 필요·생활비·개인'으로 나눠 봐요
+      const filters = ['전체', '분류 필요', '생활비', '개인'];
+      if (!filters.includes(filter)) filter = '전체';
+      const items = list.items.filter((t) => filter === '전체' || (filter === '분류 필요' ? t.category === '미분류' : filter === '개인' ? t.personal : !t.personal));
       let total = items.reduce((a, t) => a + t.amount, 0);
-      const hiddenRows = Object.keys(list.hidden).filter((m) => filter === '전체' || filter === m).map((m) => {
+      const hiddenRows = Object.keys(list.hidden).filter(() => filter === '전체').map((m) => {
         const h = list.hidden[m]; total += h.sum;
         return `<div class="tx hiddenrow"><div class="grow"><div class="m">${esc(who(m))} 지출</div>
           <div class="c">${h.count}건 · 자세한 내역은 ${esc(who(m))}만 볼 수 있어요</div></div><div class="a num">${won(h.sum)}</div></div>`;
@@ -355,11 +359,11 @@ export default {
         rows += `<button class="tx" data-tx="${esc(t.id)}"><div class="grow"><div class="m">${esc(t.memo || t.category)}</div>
           <div class="c">${esc(t.category)}${t.payment ? ' · ' + esc(t.payment) : ''}${t.member ? ' · ' + esc(who(t.member)) : ''}
           ${t.source === '자동' ? '<span class="btag">자동</span>' : ''}${t.source === '고정비' ? '<span class="btag">고정비</span>' : ''}${t.source === '가져오기' ? '<span class="btag">엑셀</span>' : ''}
-          ${t.category === '미분류' ? '<span class="btag warn">분류 필요</span>' : ''}${t.personal ? '<span class="btag personal">개인</span>' : ''}${t.splitId ? '<span class="btag">나눔</span>' : ''}</div></div><div class="a num">${won(t.amount)}</div></button>`;
+          ${t.category === '미분류' ? '<span class="btag warn">분류 필요</span>' : ''}${t.personal ? '<span class="btag personal">개인</span>' : ''}${t.splitId ? '<span class="btag">나눔</span>' : ''}${payOwner(t) ? `<span class="btag">${esc(who(payOwner(t)))} 돈</span>` : ''}</div></div><div class="a num">${won(t.amount)}</div></button>`;
       });
       body.innerHTML = `${monthBar()}
         <div class="stat"><b class="num">${won(total)}</b><span class="sub">${items.length}건${unc ? ` · 분류가 필요한 내역 ${unc}건` : ''}</span></div>
-        <div class="chips">${members.map((m) => `<button data-filter="${esc(m)}" class="${filter === m ? 'on' : ''}">${esc(m === '전체' || m === '미분류' ? m : who(m))}</button>`).join('')}</div>
+        <div class="chips">${filters.map((m) => `<button data-filter="${esc(m)}" class="${filter === m ? 'on' : ''}">${esc(m)}</button>`).join('')}</div>
         <div class="txlist">${hiddenRows}${rows || (hiddenRows ? '' : '<div class="empty">내역이 없어요</div>')}</div>`;
     }
     function openEdit(t, after = loadList) {
@@ -458,6 +462,8 @@ export default {
           <label class="row" style="gap:8px;align-items:center"><span class="sub">이 달 미리 받은 생활비</span>
             <input id="sAdv" class="num" inputmode="numeric" style="max-width:150px" value="${esc(String(k.advance))}"></label>
           ${k.personalCount ? `<details class="guide"><summary>개인 지출 ${k.personalCount}건 (${won(k.personalSum)})은 뺐어요</summary><div class="txlist">${txRows(k.personal)}</div></details>` : ''}
+          ${k.paidCount ? `<details class="guide"><summary>다른 가족 카드·통장으로 쓴 것 ${k.paidCount}건 (${won(k.paidSum)})은 뺐어요</summary>
+            <p class="sub">이미 그 사람 돈으로 나간 거라 받을 돈에 넣지 않아요. 요약의 생활비 합계에는 들어가요.</p><div class="txlist">${txRows(k.paid)}</div></details>` : ''}
           <details class="guide"><summary>생활비 내역 ${k.count}건 보기</summary>
             <div class="stack" style="margin:8px 0">${catRows(k.cats) || '<div class="empty">생활비 내역이 없어요</div>'}</div>
             <div class="txlist">${txRows(k.life)}</div><p class="sub">내역을 누르면 고치거나 '내 개인'으로 바꿀 수 있어요.</p></details>
@@ -472,7 +478,8 @@ export default {
         html += others.map((s) => `<section class="panel"><div class="hl"><h2>${esc(who(s.personId))}의 ${mLabel(s.ym)} 생활비 정산</h2><span class="sub">${atLabel(s.at)}</span></div>
           ${sumCard(s, true)}
           ${s.cats.length ? `<div class="stack" style="margin-top:8px"><span class="label">카테고리별</span>${catRows(s.cats)}</div>` : ''}
-          ${s.personalCount ? `<p class="sub">개인 지출 ${s.personalCount}건은 빠졌어요.</p>` : ''}</section>`).join('');
+          ${s.personalCount ? `<p class="sub">개인 지출 ${s.personalCount}건은 빠졌어요.</p>` : ''}
+          ${s.paidCount ? `<p class="sub">다른 가족 카드·통장으로 쓴 것 ${s.paidCount}건 (${won(s.paidSum)})은 빠졌어요.</p>` : ''}</section>`).join('');
       } else if (!showMine) {
         html += `<div class="empty">${mLabel(sYm)} 정산이 아직 오지 않았어요.</div>
           <p class="sub">생활비를 받는 쪽이면 설정 → 생활비 정산에 매달 미리 받는 금액을 적어 주세요. 그러면 여기서 정산할 수 있어요.</p>`;
@@ -565,7 +572,7 @@ export default {
           <div class="row end"><button class="small" id="tryGo">어떻게 읽히나 보기</button></div><div id="tryOut" class="sub"></div>
           <div class="row end"><button class="ghost small" id="newKey">주소 새로 만들기</button></div></section>
         <section class="panel"><h2>결제수단</h2><p class="sub">'문자 속 이름'이 결제 문자에 있으면 자동 입력 때 이 결제수단으로 기록돼요.</p>
-          <div class="list">${set.payments.map((p, i) => `<div class="item"><div class="grow"><b>${esc(p.name)}</b>${p.words ? `<br><span class="sub">문자 속 이름: ${esc(p.words)}</span>` : ''}</div>
+          <div class="list">${set.payments.map((p, i) => `<div class="item"><div class="grow"><b>${esc(p.name)}</b>${p.owner ? ` <span class="btag">${esc(who(p.owner))} 돈</span>` : ''}${p.words ? `<br><span class="sub">문자 속 이름: ${esc(p.words)}</span>` : ''}</div>
             <button class="small" data-pay-edit="${i}">수정</button><button class="small ghost" data-pay-del="${i}">삭제</button></div>`).join('')}</div>
           <button class="add-btn" data-pay-edit="-1">+ 결제수단 추가</button></section>
         <section class="panel"><h2>카테고리</h2>
@@ -582,14 +589,16 @@ export default {
     const afterSet = (d, msg) => { set = d; drawSet(); toast(msg); call('budget.init').then((x) => { init = x; }).catch(() => {}); };
 
     function editPay(i) {
-      const p = i >= 0 ? set.payments[i] : { name: '', words: '' };
+      const p = i >= 0 ? set.payments[i] : { name: '', words: '', owner: '' };
       const md = modal(i >= 0 ? '결제수단 수정' : '결제수단 추가', `<form class="stack" id="pf">
         <label for="pn">이름</label><input id="pn" maxlength="30" value="${esc(p.name)}" placeholder="예: KB 체크카드" required>
         <label for="pw">문자 속 이름 <span class="sub">(선택, 쉼표로 여러 개)</span></label><input id="pw" maxlength="60" value="${esc(p.words)}" placeholder="예: KB,국민">
+        <label for="po">누구 돈으로 나가나요?</label><select id="po"><option value="">쓰는 사람 돈 (정산에 들어가요)</option>${init.members.map((m) => `<option value="${esc(m.id)}" ${p.owner === m.id ? 'selected' : ''}>${esc(m.name)} 돈</option>`).join('')}</select>
+        <p class="sub">예: 아빠 카드를 엄마가 써도 아빠가 이미 낸 돈이라, 엄마 정산의 '받을 돈'에서는 빠지고 요약에는 그대로 들어가요.</p>
         <button class="primary">저장하기</button></form>`);
       md.el.querySelector('#pf').onsubmit = async (e) => {
         e.preventDefault();
-        const item = { name: md.el.querySelector('#pn').value.trim(), words: md.el.querySelector('#pw').value.trim() };
+        const item = { name: md.el.querySelector('#pn').value.trim(), words: md.el.querySelector('#pw').value.trim(), owner: md.el.querySelector('#po').value };
         const all = set.payments.slice(); if (i >= 0) all[i] = item; else all.push(item);
         try { const d = await call('budget.savePayments', all); md.close(); afterSet(d, '저장했어요'); } catch (err) { fail(err); }
       };
