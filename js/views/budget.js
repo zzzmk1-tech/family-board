@@ -373,6 +373,16 @@ export default {
         <div class="txlist">${hiddenRows}${rows || (hiddenRows ? '' : '<div class="empty">내역이 없어요</div>')}</div>`;
     }
     function openEdit(t, after = loadList) {
+      if (!t) return;
+      // 다른 사람이 쓴 내역은 볼 수만 있어요
+      if (t.member && t.member !== init.me) {
+        const row = (k, v) => (v ? `<div class="hl"><span class="sub">${k}</span><span>${esc(v)}</span></div>` : '');
+        modal(`${who(t.member)}의 내역`, `<div class="stack">
+          <div class="hl"><b>${esc(t.memo || t.category)}</b><b class="num">${won(t.amount)}</b></div>
+          ${row('날짜', t.date)}${row('카테고리', t.category)}${row('결제수단', t.payment ? payLabel(t.payment) : '')}
+          <p class="sub">${esc(who(t.member))}가 쓴 내역이라 볼 수만 있어요. 고치려면 ${esc(who(t.member))}에게 말해 주세요.</p></div>`);
+        return;
+      }
       const md = modal('내역 수정', formHtml(t));
       wireForm(md.el, t, () => { md.close(); after(); });
     }
