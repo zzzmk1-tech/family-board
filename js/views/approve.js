@@ -69,20 +69,14 @@ export default {
 
     /* ---------- 확인 ---------- */
     // 아이별 탭: 한 번에 한 아이만 보여줘요 (화면이 길어지지 않게)
-    let kidSel = null, histOpen = false;   // 기록 칸을 펼쳐 두었으면 화면을 다시 그려도 펼친 채로
-    body.addEventListener('toggle', (e) => { if (e.target.id === 'hist') histOpen = e.target.open; }, true);
-    const EX_STATE = { approved: '확인됨', pending: '확인 대기', none: '안 함' };
+    let kidSel = null;
+    /** 특별 미션 최근 30일 (펼친 채로). 추가 미션은 오늘 미션 목록 안에서 보고 지워요 */
     function historyHtml(k) {
-      const sp = k.special || [], ex = k.extras || [];
-      if (!sp.length && !ex.length) return '';
-      return `<details class="guide" id="hist"${histOpen ? ' open' : ''}><summary>📜 최근 30일 기록 <span class="sub">(🏆 특별 ${sp.length} · ➕ 추가 ${ex.length})</span></summary>
-        ${sp.length ? `<h3>🏆 특별 미션</h3><div class="list">${sp.map((s) => `<div class="item">
+      const sp = k.special || [];
+      if (!sp.length) return '';
+      return `<h3>🏆 특별 미션 <span class="sub">(최근 30일)</span></h3><div class="list">${sp.map((s) => `<div class="item">
             <div class="grow"><b>${esc(s.title)}</b><br><span class="sub">${esc(s.dateLabel)}${s.points ? ` · +${s.points.toLocaleString()}` : ''}${s.stamps ? ` · 도장 ${s.stamps}개` : ''}</span></div>
-            ${s.paid ? '<span class="sub">지급됨</span>' : `<button class="small ghost" data-spdel="${esc(s.id)}">지우기</button>`}</div>`).join('')}</div>` : ''}
-        ${ex.length ? `<h3>➕ 추가 미션</h3><div class="list">${ex.map((x) => `<div class="item">
-            <div class="grow"><b>${esc(x.title)}</b><br><span class="sub">${x.date === parent.date ? '오늘' : esc(x.dateLabel)} · +${x.points.toLocaleString()} · ${EX_STATE[x.state] || ''}</span></div>
-            ${x.checked ? '' : `<button class="small ghost" data-exdel="${esc(x.id)}">지우기</button>`}</div>`).join('')}</div>` : ''}
-      </details>`;
+            ${s.paid ? '<span class="sub">지급됨</span>' : `<button class="small ghost" data-spdel="${esc(s.id)}">지우기</button>`}</div>`).join('')}</div>`;
     }
     function drawCheck() {
       if (!parent.kids.some((k) => k.kidId === kidSel)) kidSel = parent.kids.length ? parent.kids[0].kidId : null;
@@ -99,7 +93,7 @@ export default {
           <div class="stat"><span class="sub">미지급 포인트</span><b class="num">${k.unpaid.toLocaleString()}</b></div>
         </div>
         ${partsText(k.todayParts, true) ? `<p class="sub" style="margin:4px 2px 8px">오늘: ${esc(partsText(k.todayParts, true))}</p>` : ''}
-        <div class="missions">${k.items.length ? k.items.map((m) => rowHtml(k.kidId, parent.date, m)).join('') : '<div class="empty">오늘은 미션이 없어요.</div>'}</div>
+        <div class="missions">${k.items.length ? k.items.map((m) => rowHtml(k.kidId, parent.date, m, '', true)).join('') : '<div class="empty">오늘은 미션이 없어요.</div>'}</div>
         ${k.past.length ? `<h3>지난 날 확인 안 한 미션</h3><div class="missions">${k.past.map((m) => rowHtml(k.kidId, m.date, { ...m, state: 'pending', kind: '' }, m.dateLabel)).join('')}</div>` : ''}
         ${historyHtml(k)}
       </section>
@@ -107,13 +101,17 @@ export default {
       <div style="height:72px" aria-hidden="true"></div>`).join('') || '<div class="empty">아이로 등록된 가족이 없어요. 설정에서 가족을 추가해 주세요.</div>';
     }
 
-    function rowHtml(kidId, date, m, dateLabel) {
+    // canDel: 확인 탭의 오늘 목록에서만, 아이가 아직 안 한 추가 미션에 '지우기'
+    function rowHtml(kidId, date, m, dateLabel, canDel) {
       const a = (action, label, cls = '') => `<button class="small ${cls}" data-act="${action}" data-kid="${esc(kidId)}" data-date="${esc(date)}" data-mid="${esc(m.id)}">${label}</button>`;
       let right = '', status = '';
       if (m.state === 'pending') { status = `<span class="st wait">확인 대기${m.checkedAt ? ' · ' + esc(m.checkedAt) : ''}</span>`; right = a('approve', '확인', 'primary') + a('reject', '취소', 'ghost'); }
       else if (m.state === 'approved') { status = `<span class="st ok">${m.byParent ? '엄마가 넣음' : '확인됨'}</span>`; right = m.paid ? '<span class="sub">지급됨</span>' : a('unapprove', '확인 취소', 'ghost'); }
       else if (m.state === 'other') { status = `<span class="st">${esc(m.otherDay)}요일에 함</span>`; }
-      else { status = '<span class="st">아직 안 함</span>'; right = a('add', '대신 넣기', 'ghost'); }
+      else {
+        status = '<span class="st">아직 안 함</span>'; right = a('add', '대신 넣기', 'ghost');
+        if (canDel && m.kind === '추가') right += `<button class="small ghost" data-exdel="${esc(m.id)}">지우기</button>`;
+      }
       return `<div class="mitem ${m.state} parent">
         <div class="grow"><div class="mtitle">${dateLabel ? `<span class="sub">${esc(dateLabel)}</span> ` : ''}${esc(m.title)}${KIND_LABEL[m.kind] ? ` <span class="kind">${KIND_LABEL[m.kind]}</span>` : ''}</div>
           <div class="sub">${status} · +${m.points}</div></div>
