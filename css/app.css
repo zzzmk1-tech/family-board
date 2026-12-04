@@ -477,6 +477,15 @@ p.warn { color: var(--danger); }
 .btable td.n { text-align: right; } .btable td.p { text-align: right; color: var(--muted); width: 56px; }
 .btable td.in { padding-left: 16px; }
 .btable tr.g td { font-weight: 700; background: var(--accent-soft); }
+/* 생활비 정산표 (사람 | 항목 | 금액) */
+.stable td.sg { font-weight: 700; width: 64px; white-space: nowrap; }
+.stable tr.g1 td { border-top: 2px solid var(--line); }
+.stable tr.sum td { font-weight: 800; background: var(--accent-soft); border-bottom: 0; }
+/* 내역 줄 + [정산] 담기 버튼 */
+.txrow { display: flex; gap: 6px; align-items: stretch; }
+.txrow .tx { flex: 1; min-width: 0; }
+.stog { flex: none; min-width: 58px; padding: 0 10px; border-radius: 14px; font-size: 13px; font-weight: 700; background: var(--surface); color: var(--muted); box-shadow: var(--shadow); }
+.stog.on { background: var(--accent); color: #fff; }
 .mbars { display: flex; align-items: flex-end; gap: 4px; height: 128px; }
 .mbars > div { flex: 1; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; min-width: 0; }
 .mbars .v { width: 100%; background: var(--accent); border-radius: 4px 4px 0 0; }
