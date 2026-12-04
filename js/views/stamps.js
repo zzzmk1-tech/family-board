@@ -162,6 +162,10 @@ export function goalCardHtml(d, home, fresh) {
       : `<div class="row end">${g.status !== '요청' ? `<button class="small ghost" data-edit="${esc(g.id)}">고치기</button><button class="small ghost" data-del="${esc(g.id)}">지우기</button>` : ''}</div>`}</section>`;
 }
 
+// 홈의 '아이들 도장'에서 아이를 누르면 도장판을 그 아이 탭으로 열어요 (메뉴로 넘어가기 전에 기억해 둬요)
+let wantKid = null;
+document.addEventListener('click', (e) => { const b = e.target.closest && e.target.closest('[data-stampkid]'); if (b) wantKid = b.dataset.stampkid; }, true);
+
 /** 엄마·아빠 홈: 아이들 도장 한눈에. d: stamps.parent 결과 */
 export function kidsSummaryHtml(d) {
   return `<section class="panel"><div class="head"><h2>아이들 도장</h2><button class="ghost small" data-go="stamps">도장판 ›</button></div>
@@ -170,7 +174,7 @@ export function kidsSummaryHtml(d) {
       const req = k.wishes.filter((w) => w.status === '요청').length, wait = k.wishes.filter((w) => w.status === '대기').length;
       const have = g ? Math.min(k.available + (g.status === '요청' ? g.stamps : 0), g.stamps || 0) : 0;
       const pct = g && g.stamps && g.status !== '대기' ? Math.round((have / g.stamps) * 100) : 0;
-      return `<button class="item kidstamp" data-go="stamps">${avatar(personById(k.kidId), 32)}
+      return `<button class="item kidstamp" data-go="stamps" data-stampkid="${esc(k.kidId)}">${avatar(personById(k.kidId), 32)}
         <span class="grow"><b>${esc(k.name)}</b> <span class="sub">★ ${k.balance}개</span>
           <br><span class="sub">${g ? `🎯 ${esc(g.title)}${g.status !== '대기' && g.stamps ? ` ${have}/${g.stamps}` : ''}` : '목표 없음'}</span>
           ${g && g.status !== '대기' && g.stamps ? `<span class="bar stamp-bar mini"><i style="width:${pct}%"></i></span>` : ''}</span>
@@ -251,7 +255,8 @@ function mountParent(root) {
   };
 
   // 아이별 탭: 한 번에 한 아이만 (미션 확인과 같아요). 탭 옆 숫자 = 개수 정하기·사 달래요
-  let kidSel = null;
+  let kidSel = wantKid;
+  wantKid = null;
   const todo = (k) => k.wishes.filter((w) => w.status === '대기' || w.status === '요청').length;
   function draw() {
     if (!d.kids.some((k) => k.kidId === kidSel)) kidSel = d.kids.length ? d.kids[0].kidId : null;
