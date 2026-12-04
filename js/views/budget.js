@@ -27,7 +27,8 @@ export default {
     // 정산하는 사람(엄마: 설정에 온라인용 생활비를 적은 사람)의 내 내역에만 [정산] 버튼
     const canMark = (t) => init.advance > 0 && t.member === init.me && !t.personal;   // 개인 지출은 정산에 안 담아요
     // 'KB카드' → 'KB카드(아빠)' (설정 → 결제수단에서 누구 카드인지 정한 것)
-    const payLabel = (p) => { const o = (init.payOwners || {})[p]; return o ? `${p}(${who(o)})` : p; };
+    const withOwner = (p, o) => (o && !p.endsWith(`(${who(o)})`) ? `${p}(${who(o)})` : p);   // 이미 'KB카드(엄마)'면 그대로
+    const payLabel = (p) => withOwner(p, (init.payOwners || {})[p]);
     const lifeMsg = (personal) => (personal ? '내 개인 지출이에요. 다른 가족에게 보이지 않고 요약에서 빠져요.' : '생활비예요. 다른 가족도 볼 수 있어요.');
 
     root.innerHTML = `<div class="seg" role="tablist" id="tabs">
@@ -586,7 +587,7 @@ export default {
           <div class="row end"><button class="small" id="tryGo">어떻게 읽히나 보기</button></div><div id="tryOut" class="sub"></div>
           <div class="row end"><button class="ghost small" id="newKey">주소 새로 만들기</button></div></section>
         <section class="panel"><h2>결제수단</h2><p class="sub">'문자 속 이름'이 결제 문자에 있으면 자동 입력 때 이 결제수단으로 기록돼요.</p>
-          <div class="list">${set.payments.map((p, i) => `<div class="item"><div class="grow"><b>${esc(p.name)}${p.owner ? `(${esc(who(p.owner))})` : ''}</b>${p.owner ? '' : ' <span class="sub">누구 카드인지 정해 주세요</span>'}${p.words ? `<br><span class="sub">문자 속 이름: ${esc(p.words)}</span>` : ''}</div>
+          <div class="list">${set.payments.map((p, i) => `<div class="item"><div class="grow"><b>${esc(withOwner(p.name, p.owner))}</b>${p.owner ? '' : ' <span class="sub">누구 건지 정해 주세요</span>'}${p.words ? `<br><span class="sub">문자 속 이름: ${esc(p.words)}</span>` : ''}</div>
             <button class="small" data-pay-edit="${i}">수정</button><button class="small ghost" data-pay-del="${i}">삭제</button></div>`).join('')}</div>
           <button class="add-btn" data-pay-edit="-1">+ 결제수단 추가</button></section>
         <section class="panel"><h2>카테고리</h2>
@@ -605,11 +606,11 @@ export default {
     function editPay(i) {
       const p = i >= 0 ? set.payments[i] : { name: '', words: '', owner: set.me };
       const md = modal(i >= 0 ? '결제수단 수정' : '결제수단 추가', `<form class="stack" id="pf">
-        <label for="pn">이름</label><input id="pn" maxlength="30" value="${esc(p.name)}" placeholder="예: KB 체크카드" required>
+        <label for="pn">이름</label><input id="pn" maxlength="30" value="${esc(p.name)}" placeholder="예: KB카드, 하나은행 통장, 토스" required>
         <label for="pw">문자 속 이름 <span class="sub">(선택, 쉼표로 여러 개)</span></label><input id="pw" maxlength="60" value="${esc(p.words)}" placeholder="예: KB,국민">
-        <span class="label">누구 카드인가요?</span>
+        <span class="label">누구 거예요? <span class="sub">(카드·계좌·페이)</span></span>
         <div class="chips" id="po">${init.members.map((m) => `<button type="button" data-po="${esc(m.id)}" class="${p.owner === m.id ? 'on' : ''}">${esc(m.name)}</button>`).join('')}</div>
-        <p class="sub">입력할 때 결제수단 옆에 'KB카드(아빠)'처럼 보여요.</p>
+        <p class="sub">입력할 때 'KB카드(아빠)'처럼 보여요. 같은 이름도 엄마 것·아빠 것을 따로 만들 수 있어요.</p>
         <button class="primary">저장하기</button></form>`);
       md.el.querySelector('#po').onclick = (e) => {
         const b = e.target.closest('[data-po]'); if (!b) return;
@@ -618,7 +619,7 @@ export default {
       md.el.querySelector('#pf').onsubmit = async (e) => {
         e.preventDefault();
         const ob = md.el.querySelector('[data-po].on');
-        if (!ob) { toast('엄마·아빠 중 누구 카드인지 골라 주세요'); return; }
+        if (!ob) { toast('엄마·아빠 중 누구 건지 골라 주세요'); return; }
         const item = { name: md.el.querySelector('#pn').value.trim(), words: md.el.querySelector('#pw').value.trim(), owner: ob.dataset.po };
         const all = set.payments.slice(); if (i >= 0) all[i] = item; else all.push(item);
         try { const d = await call('budget.savePayments', all); md.close(); afterSet(d, '저장했어요'); } catch (err) { fail(err); }
