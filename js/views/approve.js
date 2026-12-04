@@ -101,10 +101,10 @@ export default {
         ${partsText(k.todayParts, true) ? `<p class="sub" style="margin:4px 2px 8px">오늘: ${esc(partsText(k.todayParts, true))}</p>` : ''}
         <div class="missions">${k.items.length ? k.items.map((m) => rowHtml(k.kidId, parent.date, m)).join('') : '<div class="empty">오늘은 미션이 없어요.</div>'}</div>
         ${k.past.length ? `<h3>지난 날 확인 안 한 미션</h3><div class="missions">${k.past.map((m) => rowHtml(k.kidId, m.date, { ...m, state: 'pending', kind: '' }, m.dateLabel)).join('')}</div>` : ''}
-        <div class="grid2"><button class="add-btn" data-extra="${esc(k.kidId)}">➕ 오늘 추가 미션</button>
-          <button class="add-btn" data-special="${esc(k.kidId)}">🏆 특별 미션 넣기</button></div>
         ${historyHtml(k)}
-      </section>`).join('') || '<div class="empty">아이로 등록된 가족이 없어요. 설정에서 가족을 추가해 주세요.</div>';
+      </section>
+      <button class="fab" data-fab="${esc(k.kidId)}" aria-label="${esc(k.name)}에게 추가 미션·특별 미션 넣기">＋</button>
+      <div style="height:72px" aria-hidden="true"></div>`).join('') || '<div class="empty">아이로 등록된 가족이 없어요. 설정에서 가족을 추가해 주세요.</div>';
     }
 
     function rowHtml(kidId, date, m, dateLabel) {
@@ -231,6 +231,19 @@ export default {
           if (tab === 'check') drawCheck();
           toast('특별 미션을 넣었어요! 🏆');
         } catch (err) { fail(err); btn.disabled = false; }
+      };
+    }
+
+    /** ＋ 버튼: 오늘 추가 미션인지 특별 미션인지 고르기 (지금 보고 있는 아이에게) */
+    function pickModal(kidId) {
+      const kid = personById(kidId);
+      const md = modal(`${kid ? kid.name : ''}에게 무엇을 넣을까요?`, `<div class="fab-pick">
+        <button type="button" data-pick="extra"><b>➕ 오늘 추가 미션</b><span class="sub">정해진 미션 말고 오늘 하나 더. 아이가 체크하고 엄마가 확인하면 포인트 + 도장 1개</span></button>
+        <button type="button" data-pick="special"><b>🏆 특별 미션</b><span class="sub">문제집 한 권 끝처럼 큰 일을 해냈을 때. 넣으면 바로 포인트와 도장</span></button></div>`);
+      md.el.querySelector('.fab-pick').onclick = (e) => {
+        const b = e.target.closest('[data-pick]'); if (!b) return;
+        md.close();
+        if (b.dataset.pick === 'extra') extraModal(kidId); else specialModal(kidId);
       };
     }
 
@@ -379,8 +392,7 @@ export default {
         return;
       }
       const past = t.closest('[data-past]'); if (past) return pastModal(past.dataset.past);
-      const spn = t.closest('[data-special]'); if (spn) return specialModal(spn.dataset.special);
-      const exn = t.closest('[data-extra]'); if (exn) return extraModal(exn.dataset.extra);
+      const fab = t.closest('[data-fab]'); if (fab) return pickModal(fab.dataset.fab);
       const exd = t.closest('[data-exdel]');
       if (exd) {
         if (!armed(exd, '이 추가 미션을 지울까요?')) return;
