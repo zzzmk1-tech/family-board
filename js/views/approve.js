@@ -85,6 +85,10 @@ export default {
         ${(k.special || []).length ? `<h3>🏆 특별 미션 <span class="sub">(최근 30일)</span></h3><div class="list">${k.special.map((s) => `<div class="item">
             <div class="grow"><b>${esc(s.title)}</b><br><span class="sub">${esc(s.dateLabel)}${s.points ? ` · +${s.points.toLocaleString()}` : ''}${s.stamps ? ` · 도장 ${s.stamps}개` : ''}</span></div>
             ${s.paid ? '<span class="sub">지급됨</span>' : `<button class="small ghost" data-spdel="${esc(s.id)}">지우기</button>`}</div>`).join('')}</div>` : ''}
+        ${(k.extras || []).length ? `<h3>➕ 추가 미션 <span class="sub">(오늘부터)</span></h3><div class="list">${k.extras.map((x) => `<div class="item">
+            <div class="grow"><b>${esc(x.title)}</b><br><span class="sub">${x.date === parent.date ? '오늘' : esc(x.dateLabel)} · +${x.points.toLocaleString()} · 도장 1개</span></div>
+            ${x.checked ? '<span class="sub">체크함</span>' : `<button class="small ghost" data-exdel="${esc(x.id)}">지우기</button>`}</div>`).join('')}</div>` : ''}
+        <button class="add-btn" data-extra="${esc(k.kidId)}">➕ 추가 미션 주기</button>
         <button class="add-btn" data-special="${esc(k.kidId)}">🏆 특별 미션 넣기</button>
       </section>`).join('') || '<div class="empty">아이로 등록된 가족이 없어요. 설정에서 가족을 추가해 주세요.</div>';
     }
@@ -216,6 +220,39 @@ export default {
       };
     }
 
+    /** 추가 미션 주기: 정해진 미션 말고 그날 하나 더. 아이가 체크 → 엄마 확인 → 포인트 + 도장 1개 */
+    function extraModal(kidId) {
+      const kid = personById(kidId);
+      const today = dayKey();
+      const dates = Array.from({ length: 7 }, (_, i) => addDays(today, i));
+      let date = today;
+      const md = modal(`${kid ? kid.name : ''} 추가 미션 주기`, `<form class="stack" id="exForm">
+        <p class="sub">정해진 미션 말고 하나 더 하고 싶을 때 넣어 주세요. 아이 미션 화면에 나오고, 아이가 체크하면 엄마가 확인해요. 확인하면 포인트와 도장 1개가 들어가요.</p>
+        <label for="exTitle">어떤 미션인가요?</label><input id="exTitle" maxlength="40" required placeholder="예: 사고력 문제집 2쪽">
+        <label for="exDetail">설명 <span class="sub">(선택)</span></label><input id="exDetail" maxlength="100" placeholder="예: 틀린 문제는 다시 풀기">
+        <label>포인트<input type="number" id="exPts" min="0" step="10" inputmode="numeric" value="60"></label>
+        <span class="label">언제 할까요?</span>
+        <div class="chips" id="exD">${dates.map((d, i) => `<button type="button" data-d="${d}" class="${d === date ? 'on' : ''}">${i === 0 ? '오늘' : i === 1 ? '내일' : esc(koDate(d))}</button>`).join('')}</div>
+        <button class="primary">주기</button></form>`);
+      const f = md.el;
+      f.querySelector('#exD').onclick = (e) => {
+        const b = e.target.closest('[data-d]'); if (!b) return;
+        date = b.dataset.d;
+        f.querySelectorAll('#exD [data-d]').forEach((x) => x.classList.toggle('on', x === b));
+      };
+      f.querySelector('#exForm').onsubmit = async (e) => {
+        e.preventDefault();
+        const btn = f.querySelector('#exForm .primary');
+        btn.disabled = true;
+        try {
+          const p = await call('missions.addExtra', { kidId, date, title: f.querySelector('#exTitle').value, detail: f.querySelector('#exDetail').value, points: f.querySelector('#exPts').value });
+          setParent(p); week = null; md.close();
+          if (tab === 'check') drawCheck();
+          toast('추가 미션을 줬어요! ➕');
+        } catch (err) { fail(err); btn.disabled = false; }
+      };
+    }
+
     /* ---------- 이번 주 ---------- */
     function drawWeek() {
       body.innerHTML = `<section class="panel"><div class="head"><h2>${esc(week.range)}</h2>
@@ -336,6 +373,14 @@ export default {
       }
       const past = t.closest('[data-past]'); if (past) return pastModal(past.dataset.past);
       const spn = t.closest('[data-special]'); if (spn) return specialModal(spn.dataset.special);
+      const exn = t.closest('[data-extra]'); if (exn) return extraModal(exn.dataset.extra);
+      const exd = t.closest('[data-exdel]');
+      if (exd) {
+        if (!armed(exd, '이 추가 미션을 지울까요?')) return;
+        exd.disabled = true;
+        try { setParent(await call('missions.removeExtra', exd.dataset.exdel)); week = null; drawCheck(); toast('지웠어요'); } catch (err) { fail(err); exd.disabled = false; }
+        return;
+      }
       const spd = t.closest('[data-spdel]');
       if (spd) {
         if (!armed(spd, '포인트·도장도 빠져요. 지울까요?')) return;

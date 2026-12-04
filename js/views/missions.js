@@ -6,7 +6,7 @@ import { esc, toast, fail, DOW, parseDay, dayKey } from '../ui.js';
 import { icon } from '../icons.js';
 import { missionIcon } from '../theme.js';
 
-export const KIND_LABEL = { '보너스': '선택', '완료보너스': '보너스', '주말': '토·일 중 하루' };
+export const KIND_LABEL = { '보너스': '선택', '완료보너스': '보너스', '주말': '토·일 중 하루', '추가': '추가' };
 
 // '포인트 받는 방법' 아래에 붙는 도장 규칙 (서버 규칙과 같아요: Stamps.gs)
 const STAMP_RULES = [
@@ -101,6 +101,7 @@ export default {
       const d = data;
       const must = d.items.filter((m) => m.kind === '기본' || m.kind === '주말');
       const more = d.items.filter((m) => m.kind === '보너스' || m.kind === '완료보너스');
+      const extra = d.items.filter((m) => m.kind === '추가');   // 엄마·아빠가 오늘 하나 더 준 미션
       const waiting = d.items.filter((m) => m.state === 'pending').length;
       const sum = cheer.reduce((a, c) => a + c.points, 0);
       body.innerHTML = `
@@ -112,6 +113,7 @@ export default {
         ${waiting ? `<div class="hint">⏳ 엄마 확인을 기다리는 미션 ${waiting}개. 확인되면 포인트가 들어와요.</div>` : ''}
         ${!d.items.length ? '<div class="rest"><div class="big">😴</div>오늘은 쉬는 날이에요. 푹 쉬어요!</div>' : ''}
         ${must.length ? `<div class="sec">오늘 꼭 할 미션</div><div class="missions">${must.map(itemHtml).join('')}</div>` : ''}
+        ${extra.length ? `<div class="sec">➕ 엄마가 준 추가 미션</div><div class="missions">${extra.map(itemHtml).join('')}</div>` : ''}
         ${more.length ? `<div class="sec">더 하면 포인트 UP</div><div class="missions">${more.map(itemHtml).join('')}</div>` : ''}
         ${specialHtml(d.special)}
         <details class="guide"><summary>💡 포인트·도장 받는 방법</summary><ul class="rules">${rulesHtml(d.rules)}</ul></details>`;
