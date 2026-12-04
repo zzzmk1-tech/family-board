@@ -492,6 +492,14 @@ p.warn { color: var(--danger); }
 .mbars .f { width: 100%; background: var(--accent); opacity: .35; }
 .mbars em { font-style: normal; font-size: 10px; color: var(--muted); margin-top: 3px; }
 .add-btn { width: 100%; background: var(--accent-soft); color: var(--accent); padding: 11px; }
+/* 화면 오른쪽 아래에 떠 있는 동그란 + 버튼 (미션 확인: 추가 미션·특별 미션) */
+.fab { position: fixed; right: max(20px, env(safe-area-inset-right, 0px)); bottom: calc(24px + env(safe-area-inset-bottom, 0px)); z-index: 7;
+  width: 58px; height: 58px; padding: 0; border-radius: 50%; background: var(--accent); color: #fff; font-size: 30px; line-height: 1;
+  display: grid; place-items: center; box-shadow: 0 6px 18px rgba(0, 0, 0, .22); }
+.fab-pick { display: grid; gap: 10px; }
+.fab-pick button { text-align: left; padding: 14px; background: var(--accent-soft); color: inherit; border-radius: 14px; }
+.fab-pick b { display: block; font-size: 16px; }
+.fab-pick .sub { display: block; margin-top: 4px; font-weight: 400; }
 code { font-size: 12px; background: var(--surface2); padding: 1px 5px; border-radius: 6px; overflow-wrap: anywhere; }
 details.guide { background: var(--surface); border-radius: 18px; padding: 14px 16px; box-shadow: var(--shadow); }
 details.guide summary { font-weight: 700; cursor: pointer; }
@@ -562,6 +570,7 @@ details.guide summary { font-weight: 700; cursor: pointer; }
   .rail .extra { display: none; }
   .rail .more { display: flex; }
   .toast { bottom: calc(86px + env(safe-area-inset-bottom, 0px)); }
+  .fab { bottom: calc(84px + env(safe-area-inset-bottom, 0px)); right: 16px; }   /* 아래 메뉴줄 위에 */
   h1 { font-size: 22px; }
   .top { align-items: flex-start; }
   .day { min-height: 48px; }
