@@ -28,6 +28,7 @@ export default {
     const canMark = (t) => init.advance > 0 && t.member === init.me;
     // 'KB카드' → 'KB카드(아빠)' (설정 → 결제수단에서 누구 카드인지 정한 것)
     const payLabel = (p) => { const o = (init.payOwners || {})[p]; return o ? `${p}(${who(o)})` : p; };
+    const lifeMsg = (personal) => (personal ? '내 개인 지출이에요. 다른 가족에게 보이지 않고 요약에서 빠져요.' : '생활비예요. 다른 가족도 볼 수 있어요.');
 
     root.innerHTML = `<div class="seg" role="tablist" id="tabs">
         <button role="tab" data-tab="add">입력</button><button role="tab" data-tab="list">내역</button>
@@ -250,9 +251,9 @@ export default {
         <label for="fDate">날짜</label><input type="date" id="fDate" value="${esc(tx.date || dayKey())}">
         <span class="label">결제수단</span>
         <div class="chips">${init.payments.map((p) => `<button type="button" data-pay="${esc(p)}" class="${lastPay === p ? 'on' : ''}">${esc(payLabel(p))}</button>`).join('')}</div>
-        <span class="label">누구를 위한 지출인가요? <span class="sub">(생활비 정산)</span></span>
+        ${init.advance > 0 && (!tx.member || tx.member === init.me) ? `<span class="label">누구를 위한 지출인가요?</span>
         <div class="chips life-pick"><button type="button" data-life="0" class="${tx.personal ? '' : 'on'}">생활비</button><button type="button" data-life="1" class="${tx.personal ? 'on' : ''}">내 개인</button></div>
-        <p class="sub" id="fLifeMsg">${tx.personal ? '내 개인 지출이에요. 정산에서 빠져요.' : '생활비예요. 정산에 들어가요.'}</p>
+        <p class="sub" id="fLifeMsg">${lifeMsg(tx.personal)}</p>` : ''}
         <button class="primary big-btn">${editing ? '수정하기' : '저장하기'}</button>
         ${editing ? '<button type="button" class="big-btn" id="fSplit">나눠서 기록하기 <span class="sub">(식료품+생활용품, 소율+우재 등)</span></button>' : ''}
         ${editing ? '<button type="button" class="danger big-btn" id="fDel">삭제하기</button>' : ''}
@@ -289,7 +290,7 @@ export default {
         if (b.dataset.cat !== undefined) { sel = b.dataset.cat; manual = true; open = ''; hint.textContent = `· ${sel}`; drawCats(); return; }
         const kind = b.dataset.pay !== undefined ? 'pay' : 'life';
         box.querySelectorAll(`[data-${kind}]`).forEach((x) => x.classList.toggle('on', x === b));
-        if (kind === 'life') box.querySelector('#fLifeMsg').textContent = b.dataset.life === '1' ? '내 개인 지출이에요. 정산에서 빠져요.' : '생활비예요. 정산에 들어가요.';
+        if (kind === 'life') box.querySelector('#fLifeMsg').textContent = lifeMsg(b.dataset.life === '1');
       });
       const sp = box.querySelector('#fSplit');
       if (sp) sp.onclick = () => openSplit(tx, onDone);
@@ -303,7 +304,8 @@ export default {
         const cat = { dataset: { cat: sel } };
         const life = box.querySelector('[data-life].on');
         const row = { id: tx ? tx.id : '', amount: amt.value, category: cat.dataset.cat, date: box.querySelector('#fDate').value,
-          memo: box.querySelector('#fMemo').value, payment: pay ? pay.dataset.pay : '', personal: !!life && life.dataset.life === '1' };
+          memo: box.querySelector('#fMemo').value, payment: pay ? pay.dataset.pay : '' };
+        if (life) row.personal = life.dataset.life === '1';   // '내 개인' 칸이 없으면(아빠) 보내지 않아요 → 그대로
         if (!tx) {
           // 새로 쓰기: 바로 '저장했어요'하고 빈 칸으로 돌려놓고, 저장은 뒤에서. 실패하면 적은 내용을 다시 채워요
           toast(`${won(v)} 저장했어요`);
@@ -339,7 +341,8 @@ export default {
     }
     function drawList() {
       // 다른 가족 내역은 어차피 합계 한 줄로만 보여서, 사람 대신 '분류 필요·생활비·개인'으로 나눠 봐요
-      const filters = ['전체', '분류 필요', '생활비', '개인'];
+      // '생활비·개인' 나눠 보기는 개인 지출을 고를 수 있는 엄마만
+      const filters = init.advance > 0 ? ['전체', '분류 필요', '생활비', '개인'] : ['전체', '분류 필요'];
       if (!filters.includes(filter)) filter = '전체';
       const items = list.items.filter((t) => filter === '전체' || (filter === '분류 필요' ? t.category === '미분류' : filter === '개인' ? t.personal : !t.personal));
       let total = items.reduce((a, t) => a + t.amount, 0);
@@ -387,7 +390,7 @@ export default {
           ${parts.map((p, i) => `<div class="split-row">
             <input class="num" data-sa="${i}" inputmode="text" placeholder="${i === parts.length - 1 ? '남은 금액' : '금액'}" value="${esc(p.amount)}" aria-label="${i + 1}번째 금액">
             <select data-sc="${i}" aria-label="${i + 1}번째 카테고리">${catSelect(p.category)}</select>
-            <select data-sl="${i}" aria-label="${i + 1}번째 생활비/개인"><option value="0" ${p.personal ? '' : 'selected'}>생활비</option><option value="1" ${p.personal ? 'selected' : ''}>개인</option></select>
+            ${init.advance > 0 ? `<select data-sl="${i}" aria-label="${i + 1}번째 생활비/개인"><option value="0" ${p.personal ? '' : 'selected'}>생활비</option><option value="1" ${p.personal ? 'selected' : ''}>개인</option></select>` : '<span></span>'}
             ${parts.length > 2 ? `<button type="button" class="ghost small" data-sx="${i}" aria-label="${i + 1}번째 줄 빼기">✕</button>` : '<span></span>'}</div>`).join('')}
           <button type="button" class="small" id="spAdd">+ 한 줄 더</button>
           <div class="settle-card"><div class="hl"><span id="spLbl"></span><b class="num" id="spRest"></b></div></div>
@@ -551,7 +554,7 @@ export default {
           ${set.advance ? `<p class="sub">지금: 매달 ${won(set.advance)}</p>` : ''}</section>
         <section class="panel"><h2>내 내역 공개</h2>
           <label class="chk"><input type="checkbox" id="openTog" ${set.open ? 'checked' : ''}> 다른 가족에게 내 건별 내역 보여주기</label>
-          <p class="sub">끄면 다른 가족에게는 내 지출이 합계로만 보여요.</p></section>
+          <p class="sub">끄면 다른 가족에게는 내 지출이 합계로만 보여요. '내 개인'으로 고른 지출은 켜 두어도 다른 가족에게 보이지 않아요(합계에도 안 들어가요).</p></section>
         <section class="panel"><h2>카드 문자 자동 입력</h2>
           <p class="sub">결제 문자나 카드·페이 앱 알림이 오면 휴대폰이 아래 주소로 내용을 보내게 해 두면 자동으로 기록돼요.
             문자와 앱 알림으로 같은 결제가 두 번 와도 한 번만 들어가요.</p>
