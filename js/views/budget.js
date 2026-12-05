@@ -24,7 +24,8 @@ export default {
   visible: (s) => !!s.me && s.me.role === '부모',
   mount(root) {
     let tab = 'add', init = null, ym = dayKey().slice(0, 7), list = null, filter = '전체', set = null;
-    // 정산하는 사람(엄마: 설정에 온라인용 생활비를 적은 사람)의 내 내역에만 [정산] 버튼
+    let pend = {};   // 내역 탭에서 체크만 하고 아직 정산에 반영하지 않은 것 { id: 담기 true / 빼기 false }
+    // 정산하는 사람(엄마: 설정에 온라인용 생활비를 적은 사람)의 내 내역에만 정산 체크칸
     const canMark = (t) => init.advance > 0 && t.member === init.me && !t.personal;   // 개인 지출은 정산에 안 담아요
     // 'KB카드' → 'KB카드(아빠)' (설정 → 결제수단에서 누구 카드인지 정한 것)
     const withOwner = (p, o) => (o && !p.endsWith(`(${who(o)})`) ? `${p}(${who(o)})` : p);   // 이미 'KB카드(엄마)'면 그대로
@@ -332,6 +333,7 @@ export default {
 
     /* ---------- 내역 ---------- */
     async function loadList() {
+      pend = {};
       const c = peek('budget.list', ym);
       if (c) { list = c; drawList(); } else body.innerHTML = monthBar() + '<div class="sub">불러오는 중…</div>';
       try { list = await call('budget.list', ym); if (tab === 'list') drawList(); } catch (e) { fail(e); }
@@ -362,16 +364,46 @@ export default {
           const d = parseDay(t.date);
           rows += `<div class="dayhead"><span>${d.getMonth() + 1}월 ${d.getDate()}일 ${'일월화수목금토'[d.getDay()]}요일</span><span class="num">${won(daySum[t.date])}</span></div>`;
         }
-        rows += `${canMark(t) ? '<div class="txrow">' : ''}<button class="tx" data-tx="${esc(t.id)}"><div class="grow"><div class="m">${esc(t.memo || t.category)}</div>
-          <div class="c">${esc(t.category)}${t.payment ? ' · ' + esc(payLabel(t.payment)) : ''}${t.member ? ' · ' + esc(who(t.member)) : ''}
-          ${t.source === '자동' ? '<span class="btag">자동</span>' : ''}${t.source === '고정비' ? '<span class="btag">고정비</span>' : ''}${t.source === '가져오기' ? '<span class="btag">엑셀</span>' : ''}
-          ${t.category === '미분류' ? '<span class="btag warn">분류 필요</span>' : ''}${t.personal ? '<span class="btag personal">개인</span>' : ''}${t.splitId ? '<span class="btag">나눔</span>' : ''}</div></div><div class="a num">${won(t.amount)}</div></button>${canMark(t)
-          ? `<button class="stog${t.settle ? ' on' : ''}" data-mark="${esc(t.id)}" aria-pressed="${t.settle ? 'true' : 'false'}" aria-label="정산에 담기">${t.settle ? '✓ 정산' : '정산'}</button></div>` : ''}`;
+        // 정산 체크칸은 왼쪽에 작게 (휴대폰에서도 한 줄에 다 보이게)
+        const mk = canMark(t), on = mk && (t.id in pend ? pend[t.id] : !!t.settle);
+        rows += `${mk ? `<div class="txrow"><label class="mchk${on ? ' on' : ''}" aria-label="정산에 담기"><input type="checkbox" data-mchk="${esc(t.id)}" ${on ? 'checked' : ''}></label>` : ''}<button class="tx" data-tx="${esc(t.id)}"><div class="grow"><div class="m">${esc(t.memo || t.category)}</div>
+          <div class="c">${esc(t.category)}${t.payment ? ' · ' + esc(payLabel(t.payment)) : ''}${t.member && t.member !== init.me ? ' · ' + esc(who(t.member)) : ''}
+          ${t.settle ? '<span class="btag ok">정산</span>' : ''}${t.source === '자동' ? '<span class="btag">자동</span>' : ''}${t.source === '고정비' ? '<span class="btag">고정비</span>' : ''}${t.source === '가져오기' ? '<span class="btag">엑셀</span>' : ''}
+          ${t.category === '미분류' ? '<span class="btag warn">분류 필요</span>' : ''}${t.personal ? '<span class="btag personal">개인</span>' : ''}${t.splitId ? '<span class="btag">나눔</span>' : ''}</div></div><div class="a num">${won(t.amount)}</div></button>${mk ? '</div>' : ''}`;
       });
+      const markable = items.filter(canMark);
       body.innerHTML = `${monthBar()}
         <div class="stat"><b class="num">${won(total)}</b><span class="sub">${items.length}건${unc ? ` · 분류가 필요한 내역 ${unc}건` : ''}</span></div>
         <div class="chips">${filters.map((m) => `<button data-filter="${esc(m)}" class="${filter === m ? 'on' : ''}">${esc(m)}</button>`).join('')}</div>
-        <div class="txlist">${hiddenRows}${rows || (hiddenRows ? '' : '<div class="empty">내역이 없어요</div>')}</div>`;
+        ${markable.length ? `<p class="sub">정산할 내역을 왼쪽 칸에 체크하고, 아래 <b>[정산에 담기]</b>를 한 번 누르세요.</p>
+          <div class="row"><button class="small" data-mall="1">모두 체크</button><button class="small" data-mall="0">모두 해제</button></div>` : ''}
+        <div class="txlist">${hiddenRows}${rows || (hiddenRows ? '' : '<div class="empty">내역이 없어요</div>')}</div>
+        <div id="markBar"></div>`;
+      drawMarkBar();
+    }
+    // 체크를 바꾼 게 있으면 화면 아래에 [정산에 담기] 버튼
+    function drawMarkBar() {
+      const bar = body.querySelector('#markBar');
+      if (!bar) return;
+      const ids = Object.keys(pend), add = ids.filter((id) => pend[id]).length, del = ids.length - add;
+      bar.className = ids.length ? 'markbar' : '';
+      bar.innerHTML = ids.length ? `<span class="grow">${add ? `${add}건 담기` : ''}${add && del ? ' · ' : ''}${del ? `${del}건 빼기` : ''}</span>
+        <button class="small ghost" id="mCancel">취소</button><button class="primary small" id="mGo">${add ? '정산에 담기' : '정산에서 빼기'}</button>` : '';
+    }
+    function setPend(t, on) {
+      if (!!t.settle === on) delete pend[t.id]; else pend[t.id] = on;
+    }
+    async function applyMarks(btn) {
+      const ids = Object.keys(pend);
+      if (!ids.length) return;
+      btn.disabled = true;
+      try {
+        const r = await call('budget.markMany', ids.filter((id) => pend[id]), ids.filter((id) => !pend[id]));
+        list.items.forEach((x) => { if (x.id in pend) x.settle = pend[x.id]; });
+        pend = {};
+        toast(`정산에 반영했어요 (${r.changed}건). 정산 탭에서 확인하세요`);
+        drawList();
+      } catch (err) { fail(err); btn.disabled = false; }
     }
     function openEdit(t, after = loadList) {
       if (!t) return;
@@ -743,6 +775,14 @@ export default {
         try { afterSet(await call('budget.saveAdvance', v), '저장했어요'); } catch (err) { fail(err); }
         return;
       }
+      const mall = t.closest('[data-mall]');
+      if (mall) {
+        const on = mall.dataset.mall === '1';
+        body.querySelectorAll('[data-mchk]').forEach((c) => { const x = list.items.find((y) => y.id === c.dataset.mchk); if (x) setPend(x, on); });
+        drawList(); return;
+      }
+      if (t.closest('#mCancel')) { pend = {}; drawList(); return; }
+      if (t.closest('#mGo')) { applyMarks(t.closest('#mGo')); return; }
       const fl = t.closest('[data-filter]'); if (fl) { filter = fl.dataset.filter; drawList(); return; }
       const tx = t.closest('[data-tx]'); if (tx) { openEdit(list.items.find((x) => x.id === tx.dataset.tx)); return; }
       const cp = t.closest('[data-copy]');
@@ -767,6 +807,13 @@ export default {
       const fe = t.closest('[data-fix-edit]'); if (fe) { editFixed(Number(fe.dataset.fixEdit)); }
     });
     body.addEventListener('change', async (e) => {
+      const mc = e.target.closest('[data-mchk]');
+      if (mc) {
+        const x = list.items.find((y) => y.id === mc.dataset.mchk);
+        if (x) setPend(x, mc.checked);
+        mc.parentElement.classList.toggle('on', mc.checked);
+        drawMarkBar(); return;
+      }
       if (e.target.id !== 'openTog') return;
       try { afterSet(await call('budget.setOpen', e.target.checked), e.target.checked ? '내 내역을 가족에게 보여줘요' : '내 내역은 합계로만 보여요'); } catch (err) { fail(err); }
     });
