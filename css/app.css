@@ -172,7 +172,7 @@ label, .label { font-size: 14px; color: var(--muted); }
 .pick button.on { background: var(--accent); color: var(--on-accent); }
 .pick .lock { color: inherit; opacity: .7; }
 .me-chip { display: flex; align-items: center; gap: 8px; font-size: 16px; font-weight: 600; }
-.view { max-width: 1180px; margin: 0 auto; display: grid; gap: 16px; }
+.view { max-width: 1180px; margin: 0 auto; display: grid; gap: 16px; grid-template-columns: minmax(0, 1fr); }
 
 .panel { background: var(--surface); border: 0; box-shadow: var(--shadow); border-radius: var(--r); padding: 16px; display: grid; gap: 12px; min-width: 0; align-content: start; }
 .panel > .head { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
@@ -348,7 +348,8 @@ button.nowrap:has(> .i) { display: inline-flex; align-items: center; gap: 4px; }
 .seg button { flex: 1; background: transparent; border-radius: 12px; padding: 10px 12px; color: var(--muted); white-space: nowrap; font-size: 15px; }
 .seg button:hover { background: var(--surface2); }
 .seg button.on { background: var(--accent); color: var(--on-accent); font-weight: 600; }
-.view-body { display: grid; gap: 14px; }
+/* minmax(0,1fr): 긴 가게 이름 때문에 휴대폰 화면 밖으로 넓어지지 않게 (... 으로 줄여 보여요) */
+.view-body { display: grid; gap: 14px; grid-template-columns: minmax(0, 1fr); }
 
 /* 인사 카드: 그라데이션 + 마스코트 */
 .hero { position: relative; overflow: hidden; color: var(--hero-ink); border-radius: 24px; padding: 20px 18px 18px;
@@ -433,7 +434,7 @@ button.mitem:active { transform: scale(.98); }
 .big-btn { width: 100%; padding: 15px; font-size: 17px; font-weight: 700; border-radius: 14px; margin-top: 6px; }
 .monthbar { display: flex; align-items: center; justify-content: center; gap: 18px; }
 .monthbar b { font-size: 18px; min-width: 110px; text-align: center; }
-.txlist { display: grid; gap: 6px; }
+.txlist { display: grid; gap: 6px; grid-template-columns: minmax(0, 1fr); }
 .dayhead { display: flex; justify-content: space-between; font-size: 13px; color: var(--muted); margin: 10px 4px 0; }
 .tx { display: flex; align-items: center; gap: 10px; width: 100%; text-align: left; padding: 12px 14px; background: var(--surface); border-radius: 14px; box-shadow: var(--shadow); }
 .tx:hover { background: var(--surface); filter: brightness(.98); }
@@ -486,6 +487,13 @@ p.warn { color: var(--danger); }
 .txrow .tx { flex: 1; min-width: 0; }
 .stog { flex: none; min-width: 58px; padding: 0 10px; border-radius: 14px; font-size: 13px; font-weight: 700; background: var(--surface); color: var(--muted); box-shadow: var(--shadow); }
 .stog.on { background: var(--accent); color: #fff; }
+/* 내역 탭 정산 체크칸 (왼쪽에 작게) + 바꾼 게 있으면 아래에 [정산에 담기] */
+.mchk { flex: none; width: 40px; display: grid; place-items: center; border-radius: 14px; background: var(--surface); box-shadow: var(--shadow); cursor: pointer; }
+.mchk.on { background: var(--accent-soft); }
+.mchk input[type=checkbox] { width: 22px; height: 22px; margin: 0; }
+.markbar { position: sticky; bottom: 12px; z-index: 5; display: flex; align-items: center; gap: 8px; padding: 10px 12px; border-radius: 16px;
+  background: var(--surface); box-shadow: 0 4px 18px rgba(0, 0, 0, .18); font-weight: 700; }
+@media (max-width: 700px) { .markbar { bottom: calc(84px + env(safe-area-inset-bottom, 0px)); } }
 .mbars { display: flex; align-items: flex-end; gap: 4px; height: 128px; }
 .mbars > div { flex: 1; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; min-width: 0; }
 .mbars .v { width: 100%; background: var(--accent); border-radius: 4px 4px 0 0; }
