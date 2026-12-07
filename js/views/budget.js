@@ -569,6 +569,13 @@ export default {
         g.items.forEach((it) => { if (it.amount) rows += `<tr><td class="in">${esc(it.name)}</td><td class="n num">${won(it.amount)}</td><td class="p num">${pct(it.amount, T)}</td></tr>`; });
       });
       const max = Math.max(1, ...r.monthly.map((m) => m.variable + m.fixed));
+      // 막대 위 짧은 금액(만원), 아래 표에 월별 변동비·고정비·합계 (지출 있는 달만)
+      const man = (n) => (n ? `${Math.round(n / 10000).toLocaleString('ko-KR')}만` : '');
+      const used = r.monthly.filter((m) => m.variable || m.fixed);
+      const yr = used.reduce((a, m) => ({ v: a.v + m.variable, f: a.f + m.fixed }), { v: 0, f: 0 });
+      const monthTable = used.length ? `<div class="tablewrap"><table class="btable mtable"><tr><th>월</th><th class="n">변동비</th><th class="n">고정비</th><th class="n">합계</th></tr>
+        ${used.map((m) => `<tr${m.ym === ym ? ' class="cur"' : ''}><td>${Number(m.ym.slice(5))}월</td><td class="n num">${won(m.variable)}</td><td class="n num">${won(m.fixed)}</td><td class="n num"><b>${won(m.variable + m.fixed)}</b></td></tr>`).join('')}
+        ${used.length > 1 ? `<tr class="sum"><td>합계</td><td class="n num">${won(yr.v)}</td><td class="n num">${won(yr.f)}</td><td class="n num"><b>${won(yr.v + yr.f)}</b></td></tr>` : ''}</table></div>` : '';
       body.innerHTML = `${monthBar()}
         <div class="stat"><b class="num">${won(r.total)}</b><span class="sub">${ymLabel(ym)} 생활비 지출 합계 · ${r.count}건${r.unclassified ? ` · 분류 필요 ${r.unclassified}건` : ''}</span>
           ${r.personalCount ? `<span class="sub">개인 지출 ${r.personalCount}건 (${won(r.personalSum)})은 뺐어요</span>` : ''}</div>
@@ -577,8 +584,8 @@ export default {
           <div class="tablewrap"><table class="btable">${rows}</table></div></section>
         ${barList('결제수단별', r.byPay, (k) => (k === '-' ? '선택 안 함' : k))}
         <section class="panel"><h2>${ym.slice(0, 4)}년 월별 지출</h2><div class="sub">진한 색 변동비 · 연한 색 고정비</div>
-          <div class="mbars">${r.monthly.map((m) => `<div title="${esc(ymLabel(m.ym))} ${won(m.variable + m.fixed)}"><span class="v" style="height:${(m.variable / max) * 100}px"></span>
-            <span class="f" style="height:${(m.fixed / max) * 100}px"></span><em class="num">${Number(m.ym.slice(5))}</em></div>`).join('')}</div></section>`;
+          <div class="mbars">${r.monthly.map((m) => `<div title="${esc(ymLabel(m.ym))} ${won(m.variable + m.fixed)}"><i class="num">${man(m.variable + m.fixed)}</i><span class="v" style="height:${(m.variable / max) * 100}px"></span>
+            <span class="f" style="height:${(m.fixed / max) * 100}px"></span><em class="num">${Number(m.ym.slice(5))}</em></div>`).join('')}</div>${monthTable}</section>`;
     }
 
     /* ---------- 설정 ---------- */
