@@ -619,7 +619,7 @@ export default {
           <div class="row end"><button class="small" id="tryGo">어떻게 읽히나 보기</button></div><div id="tryOut" class="sub"></div>
           <div class="row end"><button class="ghost small" id="newKey">주소 새로 만들기</button></div></section>
         <section class="panel"><h2>결제수단</h2><p class="sub">'문자 속 이름'이 결제 문자에 있으면 자동 입력 때 이 결제수단으로 기록돼요.</p>
-          <div class="list">${set.payments.map((p, i) => `<div class="item"><div class="grow"><b>${esc(withOwner(p.name, p.owner))}</b>${p.owner ? '' : ' <span class="sub">누구 건지 정해 주세요</span>'}${p.words ? `<br><span class="sub">문자 속 이름: ${esc(p.words)}</span>` : ''}</div>
+          <div class="list">${set.payments.map((p, i) => `<div class="item"><div class="grow"><b>${esc(withOwner(p.name, p.owner))}</b>${p.owner ? '' : ' <span class="sub">누구 건지 정해 주세요</span>'}${p.personal ? ' <span class="btag personal">자동 입력은 개인</span>' : ''}${p.words ? `<br><span class="sub">문자 속 이름: ${esc(p.words)}</span>` : ''}</div>
             <button class="small" data-pay-edit="${i}">수정</button><button class="small ghost" data-pay-del="${i}">삭제</button></div>`).join('')}</div>
           <button class="add-btn" data-pay-edit="-1">+ 결제수단 추가</button></section>
         <section class="panel"><h2>카테고리</h2>
@@ -643,6 +643,8 @@ export default {
         <span class="label">누구 거예요? <span class="sub">(카드·계좌·페이)</span></span>
         <div class="chips" id="po">${init.members.map((m) => `<button type="button" data-po="${esc(m.id)}" class="${p.owner === m.id ? 'on' : ''}">${esc(m.name)}</button>`).join('')}</div>
         <p class="sub">입력할 때 'KB카드(아빠)'처럼 보여요. 같은 이름도 엄마 것·아빠 것을 따로 만들 수 있어요.</p>
+        ${set.advance > 0 ? `<label class="row" style="gap:8px;align-items:center"><input type="checkbox" id="pp" ${p.personal ? 'checked' : ''}> 자동 입력되면 <b>개인 지출</b>로 넣기</label>
+        <p class="sub">예: 카카오페이·카카오뱅크처럼 주로 개인적으로 쓰는 결제수단. 결제 알림으로 들어온 내역이 처음부터 '개인'으로 들어가요. 생활비였으면 내역에서 바꾸면 돼요.</p>` : ''}
         <button class="primary">저장하기</button></form>`);
       md.el.querySelector('#po').onclick = (e) => {
         const b = e.target.closest('[data-po]'); if (!b) return;
@@ -652,7 +654,9 @@ export default {
         e.preventDefault();
         const ob = md.el.querySelector('[data-po].on');
         if (!ob) { toast('엄마·아빠 중 누구 건지 골라 주세요'); return; }
-        const item = { name: md.el.querySelector('#pn').value.trim(), words: md.el.querySelector('#pw').value.trim(), owner: ob.dataset.po };
+        const pp = md.el.querySelector('#pp');
+        const item = { name: md.el.querySelector('#pn').value.trim(), words: md.el.querySelector('#pw').value.trim(), owner: ob.dataset.po,
+          personal: pp ? pp.checked : !!p.personal };
         const all = set.payments.slice(); if (i >= 0) all[i] = item; else all.push(item);
         try { const d = await call('budget.savePayments', all); md.close(); afterSet(d, '저장했어요'); } catch (err) { fail(err); }
       };
