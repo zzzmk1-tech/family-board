@@ -499,6 +499,13 @@ p.warn { color: var(--danger); }
 .mbars .v { width: 100%; background: var(--accent); border-radius: 4px 4px 0 0; }
 .mbars .f { width: 100%; background: var(--accent); opacity: .35; }
 .mbars em { font-style: normal; font-size: 10px; color: var(--muted); margin-top: 3px; }
+.mbars i { font-style: normal; font-size: 9px; color: var(--muted); white-space: nowrap; margin-bottom: 2px; letter-spacing: -.3px; }
+.mbars { height: 144px; margin-top: 6px; }
+.mtable { margin-top: 12px; }
+.mtable th { font-size: 12px; color: var(--muted); font-weight: 600; text-align: left; }
+.mtable th.n { text-align: right; }
+.mtable tr.cur td { background: var(--accent-soft); }
+.mtable tr.sum td { font-weight: 800; border-top: 2px solid var(--line); }
 .add-btn { width: 100%; background: var(--accent-soft); color: var(--accent); padding: 11px; }
 /* 화면 오른쪽 아래에 떠 있는 동그란 + 버튼 (미션 확인: 추가 미션·특별 미션) */
 .fab { position: fixed; right: max(20px, env(safe-area-inset-right, 0px)); bottom: calc(24px + env(safe-area-inset-bottom, 0px)); z-index: 7;
