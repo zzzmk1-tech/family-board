@@ -80,6 +80,7 @@ export default {
         </div>
         <label class="chk academy-chk"><input type="checkbox" id="evAcademy" ${ev.academy ? 'checked' : ''}>📚 학원·방과후 일정이에요</label>
         <label for="evMemo">메모 <span class="sub">(선택)</span></label><input id="evMemo" maxlength="200" value="${esc(ev.memo || '')}" placeholder="예: 물병 챙기기">
+        ${isNew ? '<label class="chk"><input type="checkbox" id="evNotify" checked>🔔 엄마·아빠에게 알림 보내기</label>' : ''}
         <div class="row end">${isNew ? '' : '<button type="button" class="danger" id="evDel">지우기</button>'}<button class="primary">${isNew ? '추가' : '저장'}</button></div>
       </form>`);
       const f = md.el;
@@ -96,6 +97,7 @@ export default {
           id: ev.id, title: val('#evTitle'), people: checked('#evWho'), date: val('#evDate'), time: val('#evTime'), end: val('#evEnd'),
           repeat: val('#evRepeat'), days: [...f.querySelectorAll('#evDaysBox input[type=checkbox]:checked')].map((x) => Number(x.value)),
           until: val('#evUntil'), memo: val('#evMemo'), academy: f.querySelector('#evAcademy').checked,
+          notify: isNew ? f.querySelector('#evNotify').checked : false,
         };
         try {
           const saved = await call('events.save', data);
