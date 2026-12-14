@@ -48,6 +48,69 @@ async function shrink(file, max = 2000) {
   } finally { URL.revokeObjectURL(url); }
 }
 
+/* ---------- 정답지 PDF (엄마·아빠) ----------
+ * PDF를 몇 쪽씩 새 PDF로 잘라 서버(→ Gemini)로 보내요. PDF는 어디에도 저장하지 않고, 뽑은 정답만 시트에 남아요.
+ * 자르기는 pdf-lib(js/pdf-lib.min.js, MIT)로 해요. 처음 PDF를 고를 때만 불러와요. */
+const PDF_CHUNK = 6;            // 한 번에 보내는 PDF 쪽 수 (정답이 빽빽하면 6쪽이면 본문 수십 쪽 정답)
+const PDF_MAX = 7000000;        // 한 묶음 최대 크기 (바이트). 넘으면 쪽을 반으로 줄여요
+
+function pickPdf() {
+  return new Promise((resolve) => {
+    const input = document.createElement('input');
+    input.type = 'file';
+    input.accept = 'application/pdf,.pdf';
+    input.onchange = () => resolve((input.files || [])[0] || null);
+    input.addEventListener('cancel', () => resolve(null));
+    input.click();
+  });
+}
+
+let pdfLibLoading = null;
+function loadPdfLib() {
+  if (window.PDFLib) return Promise.resolve(window.PDFLib);
+  if (!pdfLibLoading) {
+    pdfLibLoading = new Promise((ok, no) => {
+      const s = document.createElement('script');
+      s.src = new URL('../pdf-lib.min.js', import.meta.url).href;
+      s.onload = () => (window.PDFLib ? ok(window.PDFLib) : no(new Error('PDF 도구를 불러오지 못했어요.')));
+      s.onerror = () => { pdfLibLoading = null; no(new Error('PDF 도구를 불러오지 못했어요. 인터넷 연결을 확인해 주세요.')); };
+      document.head.appendChild(s);
+    });
+  }
+  return pdfLibLoading;
+}
+
+function bytesToDataUrl(bytes, mime) {
+  let s = '';
+  for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
+  return `data:${mime};base64,${btoa(s)}`;
+}
+
+/** 원본 PDF의 from~to쪽(1부터)만 담은 새 PDF */
+async function pdfSlice(src, from, to) {
+  const { PDFDocument } = await loadPdfLib();
+  const out = await PDFDocument.create();
+  const idx = [];
+  for (let i = from; i <= to; i++) idx.push(i - 1);
+  (await out.copyPages(src, idx)).forEach((p) => out.addPage(p));
+  return out.save();
+}
+
+/** 정답 쪽 정렬: 숫자 쪽 먼저(작은 것부터), 그다음 '1회'·'1단원' 같은 이름 */
+const pageNum = (p) => { const m = String(p || '').match(/\d+/); return m ? Number(m[0]) : 1e9; };
+const byPage = (a, b) => pageNum(a.page) - pageNum(b.page) || (a.page < b.page ? -1 : a.page > b.page ? 1 : 0);
+
+/** 묶음마다 뽑은 정답 합치기 (같은 쪽이 두 묶음에 걸치면 번호를 이어 붙여요) */
+function mergeKeyPages(into, pages) {
+  pages.forEach((p) => {
+    const cur = into.get(p.page);
+    if (!cur) { into.set(p.page, { page: p.page, exists: !!p.exists, answers: p.answers.slice() }); return; }
+    const have = new Set(cur.answers.map((a) => a.no));
+    p.answers.forEach((a) => { if (!have.has(a.no)) cur.answers.push(a); });
+    cur.exists = cur.exists || !!p.exists;
+  });
+}
+
 const scoreText = (l) => `${l.correct} / ${l.total}`;
 const pct = (l) => (l.total ? Math.round((l.correct / l.total) * 100) : 0);
 const kidName = (id) => (state.people.find((p) => p.id === id) || {}).name || '';
@@ -294,19 +357,82 @@ export default {
       const md = modal(`정답 · ${b.title}`, '<div id="kbody" class="stack"><div class="sub">불러오는 중…</div></div>', { wide: true });
       const kb = md.el.querySelector('#kbody');
       let list = [], draft = null, busy = false;
+      // 정답지 PDF: { name, doc, total, from, to, next, chunk, found: Map, problems: [], running, error }
+      let job = null;
       const refresh = async () => { list = await call('grade.keyList', b.id); paint(); };
+      const paintJob = () => {
+        const n = job.to - job.from + 1, done = Math.max(0, Math.min(n, job.next - job.from));
+        const left = Math.ceil((job.to - job.next + 1) / PDF_CHUNK);
+        kb.innerHTML = `<div class="panel stack"><b>📄 ${esc(job.name)}</b>
+          <span class="sub">PDF ${job.total}쪽. 정답이 있는 쪽만 고르면 빠르고 AI 횟수도 덜 써요. (보통 책 맨 앞 몇 쪽은 표지·차례예요)</span>
+          <div class="row"><label for="pf">PDF</label><input id="pf" type="number" min="1" max="${job.total}" value="${job.from}" style="width:90px" ${job.running || job.next > job.from ? 'disabled' : ''}>
+            <span>쪽부터</span><input id="pt" type="number" min="1" max="${job.total}" value="${job.to}" style="width:90px" ${job.running || job.next > job.from ? 'disabled' : ''}><span>쪽까지</span></div>
+          ${job.running ? `<div class="gwait" role="status"><div class="spin" aria-hidden="true"></div><b>AI가 정답지를 읽고 있어요… ${done} / ${n}쪽</b>
+              <span class="sub">${PDF_CHUNK}쪽씩 나눠 읽어요. 한 묶음에 30초~1분, 남은 묶음 ${left}개. 이 창을 닫지 말고 기다려 주세요.</span></div>`
+            : job.error ? `<div class="hint warn">${esc(job.error)} (${done} / ${n}쪽까지 읽었어요)</div>` : ''}
+          ${job.found.size ? `<span class="sub">지금까지 찾은 정답: 본문 ${job.found.size}쪽</span>` : ''}
+          ${job.skipped.length ? `<span class="sub">그림이 커서 건너뛴 PDF 쪽: ${job.skipped.join(', ')}쪽 (이 쪽의 정답은 사진으로 찍어 등록해 주세요)</span>` : ''}
+          <div class="row end"><button class="ghost" data-pdfstop>${job.running ? '멈추기' : '그만두기'}</button>
+            ${job.running ? '' : job.next > job.from
+              ? `${job.next <= job.to ? '<button data-pdfgo>이어서 읽기</button>' : ''}${job.found.size ? '<button class="primary" data-pdfdone>찾은 정답 확인하기</button>' : ''}`
+              : `<button class="primary" data-pdfgo>정답 뽑기 시작 (AI ${Math.ceil(n / PDF_CHUNK)}번)</button>`}</div></div>`;
+      };
+      const runPdf = async () => {
+        if (job.next === job.from) {
+          const f = Math.max(1, Math.min(job.total, parseInt(kb.querySelector('#pf').value, 10) || 1));
+          const t = Math.max(f, Math.min(job.total, parseInt(kb.querySelector('#pt').value, 10) || job.total));
+          job.from = job.next = f; job.to = t;
+        }
+        job.running = true; job.error = ''; job.stop = false; paint();
+        while (job.next <= job.to && !job.stop && kb.isConnected) {
+          const from = job.next, to = Math.min(job.to, from + job.chunk - 1);
+          try {
+            const bytes = await pdfSlice(job.doc, from, to);
+            if (bytes.length > PDF_MAX && to > from) { job.chunk = Math.max(1, Math.floor(job.chunk / 2)); continue; }
+            if (bytes.length > PDF_MAX) {
+              // 그림이 커서 한 쪽만으로도 너무 큰 쪽은 건너뛰어요 (그 쪽은 사진으로 찍어 등록)
+              job.skipped.push(from);
+              job.next = from + 1;
+              continue;
+            }
+            const r = await call('grade.key', b.id, { pdf: bytesToDataUrl(bytes, 'application/pdf') });
+            mergeKeyPages(job.found, r.pages || []);
+            if (r.problem) job.problems.push(`PDF ${from}~${to}쪽: ${r.problem}`);
+            job.next = to + 1;
+            job.chunk = Math.min(PDF_CHUNK, job.chunk * 2);
+          } catch (e) {
+            job.error = e.message || String(e);
+            break;
+          }
+          if (kb.isConnected && !draft) paint();
+        }
+        job.running = false;
+        if (!kb.isConnected) return;
+        if (job.next > job.to && !job.error) toPdfDraft();
+        else paint();
+      };
+      const toPdfDraft = () => {
+        if (!job.found.size) { job.error = job.error || '정답을 찾지 못했어요. 정답이 있는 쪽을 골랐는지 확인해 주세요.'; return paint(); }
+        const notes = job.problems.slice(0, 3);
+        if (job.skipped.length) notes.unshift(`그림이 커서 PDF ${job.skipped.join(', ')}쪽은 건너뛰었어요. 그 쪽 정답은 사진으로 등록해 주세요`);
+        draft = { pages: [...job.found.values()].sort(byPage), problem: notes.join(' / '), source: 'PDF' };
+        job = null;
+        paint();
+      };
       const paint = () => {
+        if (job && !draft) return paintJob();
         if (draft) {
           kb.innerHTML = `<div class="hint">AI가 읽은 정답이에요. 틀린 곳이 있으면 고친 뒤 저장해 주세요. 한 줄에 "번호 답"이에요.</div>
-            ${draft.problem ? `<p class="sub">📷 ${esc(draft.problem)}</p>` : ''}
+            ${draft.problem ? `<p class="sub">${draft.source === 'PDF' ? '📄' : '📷'} ${esc(draft.problem)}</p>` : ''}
             ${draft.pages.map((p, i) => `<div class="kpage"><div class="row"><label for="kp${i}">쪽</label><input id="kp${i}" class="kpg" value="${esc(p.page)}" maxlength="20" style="width:110px">
                 ${p.exists ? '<span class="chip small">이미 있는 쪽 → 바꿔 써요</span>' : ''}<button type="button" class="ghost small" data-drop="${i}">빼기</button></div>
               <textarea id="ka${i}" rows="${Math.min(10, p.answers.length + 1)}">${esc(keyToText(p.answers))}</textarea></div>`).join('')}
             <div class="row end"><button class="ghost" data-cancel>취소</button><button class="primary" data-save>${draft.pages.length}쪽 저장</button></div>`;
           return;
         }
-        kb.innerHTML = `<div class="row"><button class="primary" data-kshot>📷 정답 페이지 찍기</button><button data-kfile>사진 고르기</button><button class="ghost" data-kman>직접 입력</button></div>
-          <p class="sub">문제집 뒤 정답 페이지를 한 번에 4장까지 찍을 수 있어요. 해설은 빼고 정답만 뽑아요.</p>
+        kb.innerHTML = `<div class="row"><button class="primary" data-kpdf>📄 정답지 PDF 올리기</button><button data-kshot>📷 정답 페이지 찍기</button><button data-kfile>사진 고르기</button><button class="ghost" data-kman>직접 입력</button></div>
+          <p class="sub">출판사 자료실에서 받은 "정답과 해설" PDF를 올리면 AI가 쪽마다 정답만 뽑아요. PDF는 저장하지 않고 정답만 남겨요.
+          책 뒤 정답 페이지는 사진으로 한 번에 4장까지 찍을 수 있어요.</p>
           ${busy ? '<div class="gwait" role="status"><div class="spin" aria-hidden="true"></div><b>AI가 정답을 읽고 있어요…</b><span class="sub">20~40초쯤 걸려요.</span></div>' : ''}
           ${list.length ? `<div class="sec">등록된 정답 ${list.length}쪽</div><div class="list">${list.map((k) => `<div class="item"><b>${esc(k.page)}쪽</b>
               <span class="grow sub kline">${k.answers.map((a) => `${esc(a.no)}) ${esc(a.answer)}`).join('  ')}</span>
@@ -321,16 +447,35 @@ export default {
         for (const f of files.slice(0, MAX_PHOTOS)) { try { imgs.push(await shrink(f, 2400)); } catch (e) { fail(e); } }
         if (!imgs.length) return;
         busy = true; paint();
-        try { draft = { ...(await call('grade.key', b.id, imgs)), fromPhoto: true }; } catch (e) { fail(e); }
+        try { draft = { ...(await call('grade.key', b.id, imgs)), source: '사진' }; } catch (e) { fail(e); }
         busy = false; paint();
+      };
+      const openPdf = async () => {
+        const file = await pickPdf();
+        if (!file) return;
+        try {
+          const { PDFDocument } = await loadPdfLib();
+          const doc = await PDFDocument.load(await file.arrayBuffer(), { ignoreEncryption: true });
+          const total = doc.getPageCount();
+          job = { name: file.name, doc, total, from: 1, to: total, next: 1, chunk: PDF_CHUNK, found: new Map(), problems: [], skipped: [], running: false, error: '' };
+          paint();
+        } catch (e) { fail(new Error(e && /PDF 도구/.test(e.message) ? e.message : 'PDF를 열지 못했어요. 다른 PDF로 해 주세요.')); }
       };
       kb.addEventListener('click', async (e) => {
         const t = e.target;
+        if (t.closest('[data-kpdf]')) return openPdf();
+        if (t.closest('[data-pdfgo]')) return job && !job.running && runPdf();
+        if (t.closest('[data-pdfdone]')) return job && toPdfDraft();
+        if (t.closest('[data-pdfstop]')) {
+          if (!job) return;
+          if (job.running) { job.stop = true; job.error = '멈췄어요.'; return; }
+          job = null; return paint();
+        }
         if (t.closest('[data-kshot]')) return shoot(true);
         if (t.closest('[data-kfile]')) return shoot(false);
-        if (t.closest('[data-kman]')) { draft = { pages: [{ page: '', answers: [], exists: false }], problem: '' }; return paint(); }
+        if (t.closest('[data-kman]')) { draft = { pages: [{ page: '', answers: [], exists: false }], problem: '', source: '직접' }; return paint(); }
         const ke = t.closest('[data-kedit]');
-        if (ke) { const k = list.find((x) => x.page === ke.dataset.kedit); draft = { pages: [{ page: k.page, answers: k.answers, exists: true }], problem: '' }; return paint(); }
+        if (ke) { const k = list.find((x) => x.page === ke.dataset.kedit); draft = { pages: [{ page: k.page, answers: k.answers, exists: true }], problem: '', source: '직접' }; return paint(); }
         const kd = t.closest('[data-kdel]');
         if (kd) { if (!armed(kd, '지울까요?')) return; try { await call('grade.keyRemove', b.id, kd.dataset.kdel); await refresh(); load(); } catch (err) { fail(err); } return; }
         const dr = t.closest('[data-drop]');
@@ -341,12 +486,23 @@ export default {
           return paint();
         }
         if (t.closest('[data-cancel]')) { draft = null; return paint(); }
-        if (t.closest('[data-save]')) {
+        const sv = t.closest('[data-save]');
+        if (sv) {
+          if (sv.disabled) return;
+          sv.disabled = true;
+          // 서버는 한 번에 100쪽까지 받아요 → 80쪽씩 나눠 저장
+          const pages = readDraft();
+          let saved = 0;
           try {
-            const r = await call('grade.keySave', b.id, readDraft(), draft.fromPhoto ? '사진' : '직접');
-            toast(`정답 ${r.saved}쪽을 저장했어요`);
+            for (let i = 0; i < pages.length; i += 80) {
+              const part = pages.slice(i, i + 80).filter((p) => p.page && p.answers.length);
+              if (!part.length) continue;
+              saved += (await call('grade.keySave', b.id, part, draft.source || '직접')).saved;
+            }
+            if (!saved) throw new Error('저장할 정답이 없어요.');
+            toast(`정답 ${saved}쪽을 저장했어요`);
             draft = null; await refresh(); load();
-          } catch (err) { fail(err); }
+          } catch (err) { sv.disabled = false; fail(saved ? new Error(`${saved}쪽까지 저장하고 멈췄어요: ${err.message}`) : err); }
         }
       });
       refresh().catch((e) => { kb.innerHTML = `<div class="empty">${esc(e.message)}</div>`; });
@@ -361,10 +517,14 @@ export default {
           <li>컴퓨터에서 <b>aistudio.google.com</b> → Get API key → 키 만들기</li>
           <li>가족 보드 <b>구글 시트</b> → 위쪽 메뉴 <b>가족 보드 → AI 채점 키 넣기</b> → 붙여 넣기</li>
           <li>이 화면을 다시 열면 "키 있음"으로 바뀌어요</li></ol>`}
-        <p class="sub">오늘 AI를 부른 횟수: <b>${ai.used || 0}번</b> (채점 1번 = 1번, 정답 등록 1번 = 1번). 무료 한도를 넘으면 "오늘 횟수를 다 썼어요"가 떠요.</p>
-        <label for="gmodel">모델 이름</label>
-        <div class="row"><input id="gmodel" class="grow" value="${esc(ai.model || '')}" maxlength="60" style="width:auto"><button data-model>저장</button></div>
-        <p class="sub">손글씨를 잘 못 읽으면 더 좋은 모델로, 횟수가 모자라면 가벼운(lite) 모델로 바꿔 보세요. 모델 이름은 aistudio.google.com에서 볼 수 있어요.</p>
+        <p class="sub">오늘 AI를 부른 횟수: <b>${ai.used || 0}번</b> (채점 1번 = 1번, 정답 사진 1번 = 1번, 정답지 PDF는 ${PDF_CHUNK}쪽마다 1번). 무료 한도를 넘으면 "오늘 횟수를 다 썼어요"가 떠요.</p>
+        <label for="gmodel">채점 모델 (아이가 찍을 때마다)</label>
+        <input id="gmodel" value="${esc(ai.model || '')}" maxlength="60">
+        <label for="gkmodel">정답 등록 모델 (정답지 PDF·사진 읽기, 한 권에 한 번)</label>
+        <input id="gkmodel" value="${esc(ai.keyModel || ai.model || '')}" maxlength="60">
+        <div class="row end"><button data-model>모델 저장</button></div>
+        <p class="sub">정답을 등록해 둔 문제집은 AI가 아이 글씨만 읽으면 돼서, 채점 모델은 가벼운 모델(예: gemini-3.5-flash-lite)로 바꿔도 잘 될 거예요.
+        정답 등록은 정확한 게 중요해서 flash를 권해요. 모델 이름은 aistudio.google.com에서 볼 수 있어요.</p>
       </div>
       <div class="panel"><b>사진은 어디에 남나요?</b>
         <p class="sub">채점할 때 사진을 구글 Gemini에 보내고 끝이에요. 가족 보드 시트·태블릿에는 저장하지 않아요. 결과(점수·틀린 번호·아이가 쓴 답)만 "채점 기록" 탭에 남아요.
@@ -401,7 +561,10 @@ export default {
       const ks = t.closest('[data-keys]');
       if (ks) { openKeys(home.books.find((b) => b.id === ks.dataset.keys)); return; }
       if (t.closest('[data-model]')) {
-        try { home.ai = await call('grade.settings', { model: body.querySelector('#gmodel').value }); toast('저장했어요'); drawSetup(); } catch (err) { fail(err); }
+        try {
+          home.ai = await call('grade.settings', { model: body.querySelector('#gmodel').value.trim(), keyModel: body.querySelector('#gkmodel').value.trim() });
+          toast('저장했어요'); drawSetup();
+        } catch (err) { fail(err); }
       }
     });
 
