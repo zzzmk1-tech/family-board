@@ -16,6 +16,7 @@ import missions from './views/missions.js';
 import approve from './views/approve.js';
 import budget from './views/budget.js';
 import stamps from './views/stamps.js';
+import grade from './views/grade.js';
 import { register, availableViews, orderedViews, BAR_COUNT } from './menu.js';
 import { icon } from './icons.js';
 import { applyTone } from './theme.js';
@@ -24,7 +25,7 @@ import { listenPush, refreshPush } from './push.js';
 // 기본 메뉴 순서. 사람마다 설정에서 바꿀 수 있어요.
 // (미션은 아이에게만, 미션 확인·가계부는 엄마·아빠에게만 보여요 - 각 화면 파일의 visible)
 // 아이: 홈 · 미션 · 도장판 · 달력 … / 엄마·아빠: 홈 · 미션 확인 · 도장판 · 달력 …
-const VIEWS = [home, missions, approve, stamps, calendar, chat, budget, wiki, settings];
+const VIEWS = [home, missions, approve, stamps, grade, calendar, chat, budget, wiki, settings];
 register(VIEWS);
 const app = $('#app');
 let current = null;      // 지금 화면 { view, handle }
