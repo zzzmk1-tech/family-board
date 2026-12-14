@@ -4,13 +4,13 @@
 //
 // 화면 파일을 고치면 아래 VERSION 숫자를 올려 주세요. 그래야 새 파일로 바뀌어요.
 // (깃허브 페이지 배포가 실패하면 파일을 한 번 더 올리면 다시 배포돼요)
-const VERSION = 'fb-1.3.22';
+const VERSION = 'fb-1.4.0';
 const FILES = [
   './', 'index.html', 'manifest.json', 'css/app.css', 'icons/icon.svg', 'icons/icon-192.png', 'icons/badge-96.png',
   'js/api.js', 'js/app.js', 'js/config.js', 'js/events.js', 'js/icons.js', 'js/import.js', 'js/menu.js', 'js/photo.js', 'js/push.js',
   'js/state.js', 'js/theme.js', 'js/ui.js',
   'js/views/approve.js', 'js/views/budget.js', 'js/views/calendar.js', 'js/views/chat.js', 'js/views/home.js',
-  'js/views/missions.js', 'js/views/settings-notify.js', 'js/views/settings.js', 'js/views/wiki.js', 'js/views/stamps.js',
+  'js/views/missions.js', 'js/views/settings-notify.js', 'js/views/settings.js', 'js/views/wiki.js', 'js/views/stamps.js', 'js/views/grade.js',
 ];
 
 self.addEventListener('install', (e) => {
