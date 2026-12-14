@@ -595,3 +595,39 @@ details.guide summary { font-weight: 700; cursor: pointer; }
   .msg { max-width: 94%; }
 }
 @media (prefers-reduced-motion: reduce) { * { scroll-behavior: auto !important; } }
+
+/* ---------- 채점 (views/grade.js) ---------- */
+.gbook { text-align: left; width: 100%; }
+.gbook.off { opacity: .55; }
+.gsub { flex: none; min-width: 44px; height: 44px; padding: 0 6px; display: grid; place-items: center; border-radius: 12px; background: var(--accent-soft); color: var(--accent); font-weight: 700; font-size: 14px; }
+.gpage { flex-wrap: nowrap; }
+.gpage input { font-size: 22px; font-weight: 700; text-align: center; max-width: 180px; }
+.gstep { width: 52px; height: 52px; font-size: 24px; font-weight: 700; border-radius: 14px; flex: none; }
+.gthumbs { display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: 10px; }
+.gthumb { position: relative; aspect-ratio: 3 / 4; border-radius: 14px; overflow: hidden; background: var(--surface2); }
+.gthumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.gthumb button { position: absolute; top: 6px; right: 6px; background: rgba(0, 0, 0, .55); color: #fff; border-radius: 999px; }
+.gshot { aspect-ratio: 3 / 4; display: grid; place-content: center; gap: 6px; font-size: 34px; border: 2px dashed var(--accent); background: var(--accent-soft); color: var(--accent); border-radius: 14px; }
+.gshot span { font-size: 15px; font-weight: 700; }
+button.primary.big { padding: 14px 26px; font-size: 17px; font-weight: 700; border-radius: 14px; }
+.gwait { display: grid; justify-items: center; gap: 6px; padding: 18px; text-align: center; background: var(--accent-soft); border-radius: 16px; }
+.gwait .spin { width: 34px; height: 34px; border: 4px solid var(--accent); border-right-color: transparent; border-radius: 50%; animation: spin .8s linear infinite; }
+.gscore { display: grid; justify-items: center; gap: 2px; padding: 14px; border-radius: 18px; background: var(--surface2); text-align: center; }
+.gscore b { font-size: 40px; font-weight: 800; color: var(--accent); line-height: 1.1; }
+.gscore.good { background: var(--accent-soft); }
+.gitems { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(260px, 100%), 1fr)); gap: 6px; }
+.gi { display: flex; align-items: flex-start; gap: 8px; padding: 8px 10px; border-radius: 12px; background: var(--surface2); font-size: 14px; border: 1px solid transparent; }
+.gi .gm { flex: none; font-size: 16px; line-height: 1.3; }
+.gi.r-x, .gi.r-n { background: var(--danger-soft); }
+.gi.r-q { background: var(--wait-soft); }
+.gi.fixed { background: var(--accent-soft); border-color: var(--accent); }
+.gfix { display: flex; gap: 4px; flex: none; }
+.gfix button { min-width: 34px; }
+.glog { text-align: left; width: 100%; }
+.gscore-s { flex: none; width: 46px; height: 46px; border-radius: 50%; display: grid; place-items: center; font-weight: 800; background: var(--surface); color: var(--ink); }
+.gscore-s.good { background: var(--accent); color: var(--on-accent); }
+.gscore-s.low { background: var(--danger-soft); color: var(--danger); }
+.kpage { display: grid; gap: 6px; padding: 10px; border-radius: 12px; background: var(--surface2); }
+.kpage input, .kpage textarea { background: var(--surface); }
+.kpage textarea { font-family: ui-monospace, Consolas, monospace; font-size: 14px; }
+.kline { overflow-wrap: anywhere; }
