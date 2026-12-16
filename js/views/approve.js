@@ -164,35 +164,87 @@ export default {
       }
     }
 
-    /** 지난 미션 넣기: 지난 7일 중 날짜를 골라 그날 미션을 넣어요 (넣으면 바로 확인됨) */
+    /**
+     * 지난 미션 넣기: 지난 7일 중 날짜를 골라 그날 미션을 넣어요 (넣으면 바로 확인됨)
+     * 버튼을 누르면 고르기만 하고(다시 누르면 취소), 아래 '저장'을 누를 때 한꺼번에 저장해요
+     */
+    const PICK_LABEL = { add: '넣기', approve: '확인', reject: '지우기', unapprove: '확인 취소' };
     function pastModal(kidId) {
       const kid = personById(kidId);
       const today = dayKey();
       const dates = Array.from({ length: 8 }, (_, i) => addDays(today, -i));
-      let date = addDays(today, -1);
+      let date = addDays(today, -1), items = [];
+      const picks = new Map();   // 'date|mid' → action
       const md = modal(`${kid ? kid.name : ''} 지난 미션 넣기`, `<div class="stack">
-        <p class="sub">체크를 못 하고 지나간 날의 미션을 넣어요. 넣으면 바로 확인된 걸로 들어가요.</p>
-        <div class="chips" id="pd">${dates.map((d) => `<button data-d="${d}" class="${d === date ? 'on' : ''}">${d === today ? '오늘' : esc(koDate(d))}</button>`).join('')}</div>
-        <div class="missions" id="pl"><div class="sub">불러오는 중…</div></div></div>`, { wide: true });
-      const list = md.el.querySelector('#pl');
+        <p class="sub">체크를 못 하고 지나간 날의 미션을 골라요. 여러 날, 여러 개를 골라도 돼요. 다 고르고 아래 <b>저장</b>을 누르면 한꺼번에 확인된 걸로 들어가요.</p>
+        <div class="chips" id="pd"></div>
+        <div class="missions" id="pl"><div class="sub">불러오는 중…</div></div>
+        <div class="row"><button class="ghost" data-close>닫기</button><button class="primary grow" id="pSave" disabled>저장</button></div></div>`, {
+        wide: true,
+        onClose: () => { if (picks.size) toast(`저장하지 않아서 고른 ${picks.size}개는 넣지 않았어요.`); },
+      });
+      const list = md.el.querySelector('#pl'), chips = md.el.querySelector('#pd'), save = md.el.querySelector('#pSave');
+      const countOn = (d) => [...picks.keys()].filter((k) => k.startsWith(d + '|')).length;
+      const drawChips = () => {
+        chips.innerHTML = dates.map((d) => { const n = countOn(d); return `<button data-d="${d}" class="${d === date ? 'on' : ''}">${d === today ? '오늘' : esc(koDate(d))}${n ? ` · ${n}` : ''}</button>`; }).join('');
+      };
+      const draw = () => {
+        drawChips();
+        save.disabled = !picks.size;
+        save.textContent = picks.size ? `저장 (${picks.size}개)` : '저장';
+        if (!items.length) { list.innerHTML = '<div class="empty">그날은 미션이 없어요.</div>'; return; }
+        list.innerHTML = items.map((m) => {
+          const pick = picks.get(date + '|' + m.id);
+          if (!pick) return rowHtml(kidId, date, m);
+          return `<div class="mitem approved parent">
+            <div class="grow"><div class="mtitle">${esc(m.title)}${KIND_LABEL[m.kind] ? ` <span class="kind">${KIND_LABEL[m.kind]}</span>` : ''}</div>
+              <div class="sub"><span class="st ok">✓ 저장하면 ${PICK_LABEL[pick]}</span> · +${m.points}</div></div>
+            <div class="row"><button class="small ghost" data-unpick="${esc(m.id)}">고른 것 취소</button></div></div>`;
+        }).join('');
+      };
       const show = async () => {
+        drawChips();
         list.innerHTML = '<div class="sub">불러오는 중…</div>';
         try {
-          const r = await call('missions.day', kidId, date);
-          list.innerHTML = r.items.length ? r.items.map((m) => rowHtml(kidId, date, m)).join('') : '<div class="empty">그날은 미션이 없어요.</div>';
+          const want = date;
+          const r = await call('missions.day', kidId, want);
+          if (want !== date) return;
+          items = r.items || [];
+          draw();
         } catch (e) { fail(e); }
       };
-      md.el.querySelector('#pd').onclick = (e) => {
+      chips.onclick = (e) => {
         const b = e.target.closest('[data-d]'); if (!b) return;
         date = b.dataset.d;
-        md.el.querySelectorAll('[data-d]').forEach((x) => x.classList.toggle('on', x === b));
         show();
       };
-      list.onclick = async (e) => {
+      list.onclick = (e) => {
+        const u = e.target.closest('[data-unpick]');
+        if (u) { picks.delete(date + '|' + u.dataset.unpick); draw(); return; }
         const b = e.target.closest('[data-act]'); if (!b) return;
-        if (b.dataset.act === 'reject' && !armed(b, '정말 지울까요?')) return;
-        b.disabled = true;
-        try { await act(b.dataset.kid, b.dataset.date, b.dataset.mid, b.dataset.act); await show(); if (tab === 'check') drawCheck(); } catch (err) { fail(err); b.disabled = false; }
+        picks.set(b.dataset.date + '|' + b.dataset.mid, b.dataset.act);
+        draw();
+      };
+      save.onclick = async () => {
+        if (!picks.size) return;
+        const all = [...picks].map(([k, action]) => { const [d, mid] = [k.slice(0, 10), k.slice(11)]; return [kidId, d, mid, action]; });
+        save.disabled = true;
+        save.textContent = '저장하는 중…';
+        gen++;
+        try {
+          let p = null;
+          for (let i = 0; i < all.length; i += 60) p = await call('missions.actMany', all.slice(i, i + 60));   // 서버는 한 번에 60개까지
+          setParent(p);
+          remember('missions.parent', [], p);
+          week = null;
+          toast(`${all.length}개 저장했어요.`);
+          picks.clear();
+          if (tab === 'check') drawCheck();
+          await show();
+        } catch (err) {
+          fail(err);
+          draw();
+        }
       };
       show();
     }
