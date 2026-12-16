@@ -154,7 +154,7 @@ export default {
   id: 'grade', label: '채점', icon: 'grade', needsPerson: true,
   mount(root) {
     const parent = state.me.role === '부모';
-    let home = null, tab = 'check', book = null, photos = [], page = '', result = null, retryOf = null, running = false;
+    let home = null, tab = 'check', book = null, photos = [], page = '', result = null, retryOf = null, replaces = null, running = false;
     const tabs = parent ? [['check', '채점'], ['logs', '기록'], ['books', '문제집'], ['setup', '설정']] : [['check', '채점'], ['logs', '내 기록']];
 
     root.innerHTML = `${tabs.length > 1 ? `<div class="seg" role="tablist" id="gtabs">${tabs.map(([id, t]) => `<button role="tab" data-tab="${id}">${t}</button>`).join('')}</div>` : ''}
@@ -195,6 +195,7 @@ export default {
       body.innerHTML = `<div class="panel">
         <div class="head"><button class="ghost small" data-back>‹ 문제집</button><b class="grow">${esc(book.title)}</b>${parent ? `<span class="chip">${esc(kidName(book.kidId))}</span>` : ''}</div>
         ${retryOf ? '<div class="hint">🔁 틀린 문제를 다시 풀었으면, 그 쪽을 다시 찍어 주세요. 맞힌 문제는 "다시 풀어 맞힘"으로 남아요.</div>' : ''}
+        ${replaces ? '<div class="hint">📷 다시 찍어요. 글씨가 작으면 쪽을 위·아래 반씩 나눠 두 장으로 가까이 찍어요. 새로 채점하면 지난 결과는 지워져요.</div>' : ''}
         <label for="gpage">몇 쪽을 풀었어요? <span class="sub">(두 쪽이면 24-25)</span></label>
         <div class="row gpage"><button class="gstep" data-pg="-1" aria-label="한 쪽 앞">−</button>
           <input id="gpage" inputmode="numeric" maxlength="20" value="${esc(page)}" placeholder="예: 24">
@@ -204,7 +205,7 @@ export default {
           ${photos.length < MAX_PHOTOS ? `<button class="gshot" data-shot>📷<span>${photos.length ? '한 장 더 찍기' : '사진 찍기'}</span></button>` : ''}</div>
         <p class="sub">페이지가 다 나오게, 밝은 곳에서 위에서 똑바로 찍어요. 두 쪽이면 한 장에 같이 찍어도 돼요.</p>
         <div class="row end">${photos.length < MAX_PHOTOS ? '<button class="ghost small" data-file>사진 고르기</button>' : ''}
-          <button class="primary big" data-run ${photos.length ? '' : 'disabled'}>${retryOf ? '다시 채점하기' : '채점하기'}</button></div>
+          <button class="primary big" data-run ${photos.length ? '' : 'disabled'}>${retryOf || replaces ? '다시 채점하기' : '채점하기'}</button></div>
         ${running ? '<div class="gwait" role="status"><div class="spin" aria-hidden="true"></div><b>AI가 채점하고 있어요…</b><span class="sub">20~40초쯤 걸려요. 화면을 닫지 말고 기다려 주세요.</span></div>' : ''}
       </div>`;
       const pin = body.querySelector('#gpage');
@@ -225,10 +226,15 @@ export default {
         ${!r.retry && l.wrong.length ? `<div class="hint">❌ 틀린 문제: ${l.wrong.map(esc).join(', ')}<br>다시 풀고 "틀린 문제 다시 찍기"를 눌러요.</div>` : ''}
         ${!r.retry && l.unsure.length ? `<p class="sub">❓ 확인 필요 ${l.unsure.map(esc).join(', ')} — 글씨가 흐리거나 서술형이라 엄마·아빠가 확인해요.</p>` : ''}
         ${!l.keyed && !r.retry ? '<p class="sub">이 쪽은 정답지가 등록되지 않아서 AI가 직접 풀어서 채점했어요. 틀릴 수도 있어요.</p>' : ''}
+        ${r.replaced ? '<p class="sub">지난 결과는 지우고 이번 결과로 바꿨어요.</p>' : ''}
         ${itemsHtml(r.retry ? r.nowItems : l.items, { parent })}
         <div class="row end">
           ${l.wrong.length > l.fixed.length ? '<button data-retry>🔁 틀린 문제 다시 찍기</button>' : ''}
-          <button class="primary" data-more>다른 쪽 채점하기</button></div></div>`;
+          <button class="primary" data-more>다른 쪽 채점하기</button></div>
+        ${r.retry ? '' : `<div class="gwrong">
+          <span class="sub">채점이 이상해요?</span>
+          <button class="small" data-reshoot>📷 다시 찍기</button>
+          <button class="small ghost" data-rmres>🗑 이 결과 지우기</button></div>`}</div>`;
     }
 
     async function run() {
@@ -238,8 +244,9 @@ export default {
       const wait = body.querySelector('.gwait');
       if (wait) wait.scrollIntoView({ block: 'center', behavior: 'smooth' });
       try {
-        result = await call('grade.check', { bookId: book.id, page, images: photos, retryOf });
+        result = await call('grade.check', { bookId: book.id, page, images: photos, retryOf, replaces });
         photos = [];   // 사진은 여기서 버려요
+        replaces = null;
         home = await call('grade.home').catch(() => home);
         book = home.books.find((b) => b.id === book.id) || book;
       } catch (e) {
@@ -293,7 +300,12 @@ export default {
         }
         const d = e.target.closest('[data-del]');
         if (d && armed(d, '정말 지울까요?')) {
-          try { await call('grade.logRemove', l.id); md.close(); toast('기록을 지웠어요'); load(); } catch (err) { fail(err); }
+          try {
+            const x = await call('grade.logRemove', l.id);
+            md.close();
+            toast(x && x.mission ? `기록을 지웠어요. 미션 "${x.mission}" 체크도 풀었어요` : x && x.kept ? `기록을 지웠어요. 미션 "${x.kept}"은 이미 확인해서 그대로 뒀어요` : '기록을 지웠어요');
+            load();
+          } catch (err) { fail(err); }
         }
       });
     }
@@ -537,8 +549,8 @@ export default {
       const tb = t.closest('[data-tab]');
       if (tb) { tab = tb.dataset.tab; if (tab === 'check') { book = null; result = null; } draw(); return; }
       const bk = t.closest('[data-book]');
-      if (bk) { book = home.books.find((b) => b.id === bk.dataset.book); photos = []; result = null; retryOf = null; page = nextPage(book); draw(); return; }
-      if (t.closest('[data-back]')) { if (running) return; book = null; result = null; retryOf = null; photos = []; draw(); return; }
+      if (bk) { book = home.books.find((b) => b.id === bk.dataset.book); photos = []; result = null; retryOf = null; replaces = null; page = nextPage(book); draw(); return; }
+      if (t.closest('[data-back]')) { if (running) return; book = null; result = null; retryOf = null; replaces = null; photos = []; draw(); return; }
       if (t.closest('[data-shot]')) return addPhotos(true);
       if (t.closest('[data-file]')) return addPhotos(false);
       const rm = t.closest('[data-rm]');
@@ -551,8 +563,23 @@ export default {
         return;
       }
       if (t.closest('[data-run]')) return run();
-      if (t.closest('[data-retry]')) { retryOf = result.log.id; page = result.log.pages || page; result = null; photos = []; drawBook(); return; }
-      if (t.closest('[data-more]')) { retryOf = null; result = null; photos = []; page = nextPage(book); drawBook(); return; }
+      if (t.closest('[data-retry]')) { retryOf = result.log.id; replaces = null; page = result.log.pages || page; result = null; photos = []; drawBook(); return; }
+      if (t.closest('[data-more]')) { retryOf = null; replaces = null; result = null; photos = []; page = nextPage(book); drawBook(); return; }
+      // 채점이 이상하면: 같은 쪽 다시 찍기 (새로 채점되면 지난 결과는 서버가 지워요)
+      if (t.closest('[data-reshoot]')) { replaces = result.log.id; retryOf = null; page = page || result.log.pages || ''; result = null; photos = []; drawBook(); return; }
+      // 다른 문제집·잘못 찍은 결과 지우기 → 문제집 고르기로
+      const rr = t.closest('[data-rmres]');
+      if (rr) {
+        if (!armed(rr, '정말 지울까요?')) return;
+        try {
+          const x = await call('grade.logRemove', result.log.id);
+          toast(x && x.mission ? `결과를 지웠어요. 미션 "${x.mission}" 체크도 풀었어요` : '결과를 지웠어요');
+          result = null; retryOf = null; replaces = null; photos = []; book = null;
+          home = await call('grade.home').catch(() => home);
+          draw();
+        } catch (err) { fail(err); }
+        return;
+      }
       const lg = t.closest('[data-log]');
       if (lg) { openLog(lg.dataset.log); return; }
       if (t.closest('[data-addbook]')) { editBook(null); return; }
