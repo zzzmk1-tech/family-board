@@ -4,6 +4,7 @@ import { esc, parseDay, DOW } from './ui.js';
 import { peek } from './api.js';
 import { TONES, toneOf } from './theme.js';
 import { icon } from './icons.js';
+import { lunarText } from './lunar.js';
 
 let cache = null;
 export const eventsCache = {
@@ -16,6 +17,8 @@ export const eventsCache = {
 export function occurs(ev, k) {
   if (ev.repeat === '매년') {
     if (k < ev.date) return false;
+    // 음력 생일·기념일: 저장할 때 미리 계산해 둔 해마다의 양력 날짜
+    if (ev.ldates && ev.ldates.length) return ev.ldates.includes(k);
     const md = ev.date.slice(5);
     // 2월 29일 기념일은 평년에는 2월 28일에 보여요
     if (md === '02-29' && !isLeap(Number(k.slice(0, 4)))) return k.slice(5) === '02-28';
@@ -44,7 +47,8 @@ export const timeText = (e) => (e.time ? (e.end ? `${e.time}–${e.end}` : e.tim
 const isLeap = (y) => (y % 4 === 0 && y % 100 !== 0) || y % 400 === 0;
 export const repText = (e) => (e.repeat === '매주'
   ? `매주 ${(e.days || []).slice().sort().map((d) => DOW[d]).join('·')}${e.until ? ` (${e.until.slice(5).replace('-', '/')}까지)` : ''}`
-  : e.repeat === '매년' ? `매년 ${Number(e.date.slice(5, 7))}월 ${Number(e.date.slice(8))}일` : '');
+  : e.repeat === '매년' ? `매년 ${e.lunar ? lunarText(e.lunar) : `${Number(e.date.slice(5, 7))}월 ${Number(e.date.slice(8))}일`}`
+  : e.lunar ? lunarText(e.lunar) : '');
 
 /** 일정 한 줄 */
 export function evRow(e, { actions = false } = {}) {
