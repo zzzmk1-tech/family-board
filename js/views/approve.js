@@ -288,7 +288,7 @@ export default {
     function pickModal(kidId) {
       const kid = personById(kidId);
       const md = modal(`${kid ? kid.name : ''}에게 무엇을 넣을까요?`, `<div class="fab-pick">
-        <button type="button" data-pick="extra"><b>➕ 오늘 추가 미션</b><span class="sub">정해진 미션 말고 오늘 하나 더. 아이가 체크하고 엄마가 확인하면 포인트 + 도장 1개</span></button>
+        <button type="button" data-pick="extra"><b>➕ 추가 미션</b><span class="sub">정해진 미션 말고 하나 더 (여러 날 한 번에도 돼요). 아이가 체크하고 엄마가 확인하면 포인트 + 도장 1개</span></button>
         <button type="button" data-pick="special"><b>🏆 특별 미션</b><span class="sub">문제집 한 권 끝처럼 큰 일을 해냈을 때. 넣으면 바로 포인트와 도장</span></button></div>`);
       md.el.querySelector('.fab-pick').onclick = (e) => {
         const b = e.target.closest('[data-pick]'); if (!b) return;
@@ -297,29 +297,55 @@ export default {
       };
     }
 
-    /** 추가 미션 주기: 정해진 미션 말고 오늘 하나 더. 아이가 체크 → 엄마 확인 → 포인트 + 도장 1개 */
+    /** 추가 미션 주기: 정해진 미션 말고 하나 더. 날짜를 여러 개 고르면 그날마다 하나씩 (오늘부터 7일 안) */
     function extraModal(kidId) {
       const kid = personById(kidId);
-      const date = dayKey();   // 그날그날 필요할 때 주는 미션이라 늘 오늘
-      const md = modal(`${kid ? kid.name : ''} 오늘 추가 미션 주기`, `<form class="stack" id="exForm">
-        <p class="sub">정해진 미션 말고 오늘 하나 더 할 때 넣어 주세요. 아이 미션 화면에 나오고, 아이가 체크하면 엄마가 확인해요. 확인하면 포인트와 도장 1개가 들어가요.</p>
+      const today = dayKey();
+      const days = Array.from({ length: 7 }, (_, i) => addDays(today, i));
+      const picked = new Set([today]);
+      const dow = (k) => { const w = parseDayW(k); return w === 0 ? 7 : w; };
+      const md = modal(`${kid ? kid.name : ''} 추가 미션 주기`, `<form class="stack" id="exForm">
+        <p class="sub">정해진 미션 말고 하나 더 할 때 넣어 주세요. 고른 날마다 아이 미션 화면에 나오고, 아이가 체크하면 엄마가 확인해요. 확인하면 포인트와 도장 1개가 들어가요. 안 해도 하루 완료 보너스와는 상관없어요.</p>
         <label for="exTitle">어떤 미션인가요?</label><input id="exTitle" maxlength="40" required placeholder="예: 사고력 문제집 2쪽">
         <label for="exDetail">설명 <span class="sub">(선택)</span></label><input id="exDetail" maxlength="100" placeholder="예: 틀린 문제는 다시 풀기">
-        <label>포인트<input type="number" id="exPts" min="0" step="10" inputmode="numeric" value="60"></label>
-        <button class="primary">주기</button></form>`);
+        <label>포인트<input type="number" id="exPts" min="0" step="10" inputmode="numeric" value="50"></label>
+        <div class="stack" style="gap:6px"><span>어느 날 줄까요? <span class="sub">(여러 날 골라도 돼요)</span></span>
+          <div class="chips" id="exDays">${days.map((k) => `<button type="button" data-day="${k}">${k === today ? '오늘' : `${Number(k.slice(8))}일(${DAYS[dow(k)]})`}</button>`).join('')}</div>
+          <div class="chips"><button type="button" data-all="week">평일 모두</button><button type="button" data-all="all">7일 모두</button><button type="button" data-all="none">오늘만</button></div></div>
+        <button class="primary" id="exGo">주기</button></form>`);
       const f = md.el;
+      const draw = () => {
+        f.querySelectorAll('#exDays [data-day]').forEach((b) => b.classList.toggle('on', picked.has(b.dataset.day)));
+        f.querySelector('#exGo').textContent = picked.size > 1 ? `주기 (${picked.size}일)` : '주기';
+      };
+      f.querySelector('#exDays').onclick = (e) => {
+        const b = e.target.closest('[data-day]'); if (!b) return;
+        const k = b.dataset.day;
+        if (picked.has(k)) { if (picked.size > 1) picked.delete(k); } else picked.add(k);
+        draw();
+      };
+      f.querySelectorAll('[data-all]').forEach((b) => { b.onclick = () => {
+        picked.clear();
+        if (b.dataset.all === 'none') picked.add(today);
+        else days.filter((k) => b.dataset.all === 'all' || dow(k) <= 5).forEach((k) => picked.add(k));
+        if (!picked.size) picked.add(today);
+        draw();
+      }; });
+      draw();
       f.querySelector('#exForm').onsubmit = async (e) => {
         e.preventDefault();
-        const btn = f.querySelector('#exForm .primary');
+        const btn = f.querySelector('#exGo');
         btn.disabled = true;
         try {
-          const p = await call('missions.addExtra', { kidId, date, title: f.querySelector('#exTitle').value, detail: f.querySelector('#exDetail').value, points: f.querySelector('#exPts').value });
+          const dates = [...picked].sort();
+          const p = await call('missions.addExtra', { kidId, date: dates[0], dates, title: f.querySelector('#exTitle').value, detail: f.querySelector('#exDetail').value, points: f.querySelector('#exPts').value });
           setParent(p); week = null; md.close();
           if (tab === 'check') drawCheck();
-          toast('추가 미션을 줬어요! ➕');
+          toast(dates.length > 1 ? `추가 미션을 ${dates.length}일 동안 줬어요! ➕` : '추가 미션을 줬어요! ➕');
         } catch (err) { fail(err); btn.disabled = false; }
       };
     }
+    function parseDayW(k) { const [y, m, d] = k.split('-').map(Number); return new Date(y, m - 1, d).getDay(); }
 
     /* ---------- 이번 주 ---------- */
     function drawWeek() {
