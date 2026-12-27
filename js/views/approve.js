@@ -349,7 +349,7 @@ export default {
       }).join('') + `<section class="panel"><div class="head"><h2>보너스와 칭찬모아</h2></div>
         <form class="stack" id="msForm">
           <div class="grid2">
-            <label>하루 완료 보너스 <span class="sub">(그날 기본 미션을 모두 하면)</span><input type="number" min="0" step="10" id="dayBonus" value="${defs.dayBonus}"></label>
+            <label>하루 완료 보너스 <span class="sub">(그날 미션을 보너스 미션까지 모두 하면)</span><input type="number" min="0" step="10" id="dayBonus" value="${defs.dayBonus}"></label>
             <label>주간 보너스 <span class="sub">(한 주를 모두 하면)</span><input type="number" min="0" step="10" id="weekBonus" value="${defs.weekBonus}"></label>
           </div>
           ${kids.map((k) => `<div class="grid2"><label>${esc(k.name)} 칭찬모아 이름<input data-cmname="${esc(k.id)}" value="${esc(k.cmName)}" maxlength="20"></label>
