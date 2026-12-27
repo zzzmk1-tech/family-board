@@ -284,6 +284,18 @@ button.nowrap:has(> .i) { display: inline-flex; align-items: center; gap: 4px; }
 .month { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; }
 .month .dow { font-size: 12px; color: var(--muted); text-align: center; }
 .month .dow.sun { color: var(--danger); }
+/* 토요일 숫자 파랑, 일요일·공휴일 숫자 빨강 (진하게). 공휴일 이름은 PC·태블릿 칸에만 */
+.month .dow.sat { color: var(--c4); }
+.day.sat .n { color: var(--c4); font-weight: 700; }
+.day.sun .n { color: var(--danger); font-weight: 700; }
+.day .hol { font-size: 10px; line-height: 1.2; color: var(--danger); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#agTitle .hol { font-size: 14px; color: var(--danger); font-weight: 600; }
+#agTitle .lunar { font-size: 13px; font-weight: 400; }
+.cal-seg { flex: none; padding: 3px; box-shadow: none; background: var(--surface2); }
+.cal-seg button { padding: 5px 12px; font-size: 14px; }
+.lunar-row { flex-wrap: wrap; gap: 6px; align-items: center; }
+.lunar-row input[type=number] { width: 84px; }
+.lunar-row select { width: auto; }
 .day { min-height: 86px; border: 1px solid transparent; border-radius: 10px; background: var(--surface2); padding: 4px; display: flex; flex-direction: column; gap: 2px; text-align: left; min-width: 0; overflow: hidden; align-items: stretch; }
 .day.out { opacity: .45; }
 .day .n { font-size: 12px; width: max-content; padding: 0 6px; }
@@ -589,7 +601,7 @@ details.guide summary { font-weight: 700; cursor: pointer; }
   h1 { font-size: 22px; }
   .top { align-items: flex-start; }
   .day { min-height: 48px; }
-  .day .ev, .day .more { display: none; }
+  .day .ev, .day .more, .day .hol { display: none; }
   .day .dots { display: flex; }
   .chat { height: calc(100vh - 230px); min-height: 380px; }
   .msg { max-width: 94%; }
